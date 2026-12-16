@@ -1,5 +1,10 @@
 # Boltons
 
+> **This is a copy of [mahmoud/boltons](https://github.com/mahmoud/boltons), by Mahmoud Hashemi and contributors,
+> used as the target repo for [Night Crew](https://github.com/ishan5608/night-crew), an entry in the WeMakeDevs
+> Night Shift hackathon. AI agents open small pull requests here that fix SonarQube findings. Use the original
+> project for anything real. The original BSD-3-Clause license is kept unchanged in `LICENSE`.**
+
 *boltons should be builtins.*
 
 <a href="https://boltons.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-latest-brightgreen.svg?style=flat"></a>
