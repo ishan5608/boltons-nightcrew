@@ -339,7 +339,7 @@ def get_profile(**kwargs):
     ret['ulimit_soft'] = RLIMIT_FDS_SOFT
     ret['ulimit_hard'] = RLIMIT_FDS_HARD
     ret['cwd'] = '-' if scrub else os.getcwd()
-    ret['umask'] = oct(os.umask(os.umask(2))).rjust(3, '0')
+    ret['umask'] = oct(os.umask(os.umask(0o002))).rjust(3, '0')
 
     ret['python'] = get_python_info()
     ret.update(START_TIME_INFO)
