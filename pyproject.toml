@@ -52,6 +52,10 @@ doctest_optionflags = [
     "NORMALIZE_WHITESPACE",
 ]
 
+[tool.coverage.run]
+relative_files = true
+source = ["boltons"]
+
 [build-system]
 requires = ["flit_core >=3.2,<4"]
 build-backend = "flit_core.buildapi"
