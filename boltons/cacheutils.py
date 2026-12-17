@@ -683,7 +683,7 @@ class ThresholdCounter:
     """
     # TODO: hit_count/miss_count?
     def __init__(self, threshold=0.001):
-        if not 0 < threshold < 1:
+        if not (0 < threshold < 1):
             raise ValueError('expected threshold between 0 and 1, not: %r'
                              % threshold)
 
