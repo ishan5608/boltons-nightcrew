@@ -249,11 +249,12 @@ def rstrip_iter(iterable, strip_value=None):
             cache = list()
             cache.append(i)
             broken = False
-            for i in iterator:
-                if i == strip_value:
-                    cache.append(i)
+            for item in iterator:
+                if item == strip_value:
+                    cache.append(item)
                 else:
                     broken = True
+                    i = item  # the first non-strip value is yielded below
                     break
             if not broken:  # Return to caller here because the end of the
                 return     # iterator has been reached
