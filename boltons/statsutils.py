@@ -519,15 +519,18 @@ class Stats:
         is 0, 0 inf or -inf will be returned to indicate whether the value is
         equal to, greater than or below the group's mean.
         """
-        mean = self.mean
-        if self.std_dev == 0:
-            if value == mean:
-                return 0
-            if value > mean:
-                return float('inf')
-            if value < mean:
-                return float('-inf')
-        return (float(value) - mean) / self.std_dev
+        mean, std_dev = self.mean, self.std_dev
+        if std_dev != 0:
+            return (float(value) - mean) / std_dev
+        if value == mean:
+            return 0
+        if value > mean:
+            return float('inf')
+        if value < mean:
+            return float('-inf')
+        # value is not comparable to mean (e.g., NaN); preserve the
+        # historical behavior of the zero-denominator division.
+        raise ZeroDivisionError('float division by zero')
 
     def trim_relative(self, amount=0.15):
         """A utility function used to cut a proportion of values off each end
