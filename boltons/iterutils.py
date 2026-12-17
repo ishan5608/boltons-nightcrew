@@ -44,6 +44,7 @@ import math
 import time
 import codecs
 import random
+import functools
 import itertools
 from itertools import zip_longest
 from collections.abc import Mapping, Sequence, Set, ItemsView, Iterable
@@ -1669,6 +1670,7 @@ def untyped_sorted(iterable, key=None, reverse=False):
        explicitly unorderable objects.
 
     """
+    @functools.total_ordering
     class _Wrapper:
         slots = ('obj',)
 
