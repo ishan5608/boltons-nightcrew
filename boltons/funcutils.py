@@ -569,12 +569,7 @@ def update_wrapper(wrapper, func, injected=None, expected=None, build_from=None,
     For more in-depth wrapping of functions, see the
     :class:`FunctionBuilder` type, on which update_wrapper was built.
     """
-    if injected is None:
-        injected = []
-    elif isinstance(injected, str):
-        injected = [injected]
-    else:
-        injected = list(injected)
+    injected = _normalize_injected(injected)
 
     expected_items = _parse_wraps_expected(expected)
 
@@ -595,13 +590,7 @@ def update_wrapper(wrapper, func, injected=None, expected=None, build_from=None,
 
     fb = FunctionBuilder.from_func(build_from or func)
 
-    for arg in injected:
-        try:
-            fb.remove_arg(arg)
-        except MissingArgument:
-            if inject_to_varkw and fb.varkw is not None:
-                continue  # keyword arg will be caught by the varkw
-            raise
+    _remove_injected_args(fb, injected, inject_to_varkw)
 
     for arg, default, kwonly in expected_items:
         fb.add_arg(arg, default, kwonly=kwonly)  # may raise ExistingArgument
@@ -615,12 +604,34 @@ def update_wrapper(wrapper, func, injected=None, expected=None, build_from=None,
     execdict = dict(_call=wrapper, _func=func)
     fully_wrapped = fb.get_func(execdict, with_dict=update_dict)
 
+    _set_wrapped_ref(fully_wrapped, func, hide_wrapped)
+
+    return fully_wrapped
+
+
+def _normalize_injected(injected):
+    if injected is None:
+        return []
+    if isinstance(injected, str):
+        return [injected]
+    return list(injected)
+
+
+def _remove_injected_args(fb, injected, inject_to_varkw):
+    for arg in injected:
+        try:
+            fb.remove_arg(arg)
+        except MissingArgument:
+            if inject_to_varkw and fb.varkw is not None:
+                continue  # keyword arg will be caught by the varkw
+            raise
+
+
+def _set_wrapped_ref(fully_wrapped, func, hide_wrapped):
     if hide_wrapped and hasattr(fully_wrapped, '__wrapped__'):
         del fully_wrapped.__dict__['__wrapped__']
     elif not hide_wrapped:
         fully_wrapped.__wrapped__ = func  # ref to the original function (#115)
-
-    return fully_wrapped
 
 
 def _parse_wraps_expected(expected):
