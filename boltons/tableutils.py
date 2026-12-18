@@ -463,6 +463,7 @@ class Table:
         """
         lines = []
         headers = []
+        metadata_html = None
         if with_metadata and self.metadata:
             metadata_table = Table.from_data(self.metadata,
                                              max_depth=max_depth)
@@ -479,6 +480,16 @@ class Table:
             headers.extend([None] * (self._width - len(self.headers)))
         if wrapped:
             lines.append(self._html_table_tag)
+        self._add_oriented_html_lines(lines, orientation, headers, max_depth)
+        if wrapped:
+            lines.append(self._html_table_tag_close)
+        if metadata_html is not None and with_metadata == 'bottom':
+            lines.append('<br />')
+            lines.append(metadata_html)
+        sep = '\n' if with_newlines else ''
+        return sep.join(lines)
+
+    def _add_oriented_html_lines(self, lines, orientation, headers, max_depth):
         orientation = orientation or 'auto'
         ol = orientation[0].lower()
         if ol == 'a':
@@ -492,13 +503,6 @@ class Table:
         else:
             raise ValueError("expected one of 'auto', 'vertical', or"
                              " 'horizontal', not %r" % orientation)
-        if wrapped:
-            lines.append(self._html_table_tag_close)
-        if with_metadata and self.metadata and with_metadata == 'bottom':
-            lines.append('<br />')
-            lines.append(metadata_html)
-        sep = '\n' if with_newlines else ''
-        return sep.join(lines)
 
     def get_cell_html(self, value):
         """Called on each value in an HTML table. By default it simply escapes
