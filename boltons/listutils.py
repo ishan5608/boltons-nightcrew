@@ -161,24 +161,31 @@ class BarrelList(list):
         if len(a) > 1:
             raise TypeError(f'pop expected at most 1 argument, got {len(a)}')
         index = operator.index(a[0]) if a else -1
-        lists = self.lists
         if index == -1:
-            if len(lists) == 1:
-                return lists[0].pop()
-            while len(lists) > 1 and not lists[-1]:
-                lists.pop()  # clean up empty tail sublists first
-            ret = lists[-1].pop()
-            if len(lists) > 1 and not lists[-1]:
-                lists.pop()
+            return self._pop_last()
+        return self._pop_at(index)
+
+    def _pop_last(self):
+        lists = self.lists
+        if len(lists) == 1:
+            return lists[0].pop()
+        while len(lists) > 1 and not lists[-1]:
+            lists.pop()  # clean up empty tail sublists first
+        ret = lists[-1].pop()
+        if len(lists) > 1 and not lists[-1]:
+            lists.pop()
+        return ret
+
+    def _pop_at(self, index):
+        lists = self.lists
+        list_idx, rel_idx = self._translate_index(index)
+        if list_idx is None:
+            raise IndexError()
+        ret = lists[list_idx].pop(rel_idx)
+        if len(lists) > 1 and not lists[list_idx]:
+            del lists[list_idx]  # don't accumulate empty sublists
         else:
-            list_idx, rel_idx = self._translate_index(index)
-            if list_idx is None:
-                raise IndexError()
-            ret = lists[list_idx].pop(rel_idx)
-            if len(lists) > 1 and not lists[list_idx]:
-                del lists[list_idx]  # don't accumulate empty sublists
-            else:
-                self._balance_list(list_idx)
+            self._balance_list(list_idx)
         return ret
 
     def iter_slice(self, start, stop, step=None):
