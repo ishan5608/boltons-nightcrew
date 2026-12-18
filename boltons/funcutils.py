@@ -76,27 +76,33 @@ def inspect_formatargspec(
         if arg in annotations:
             result += ': ' + formatannotation(annotations[arg])
         return result
-    specs = []
-    if defaults:
-        firstdefault = len(args) - len(defaults)
-    for i, arg in enumerate(args):
-        spec = formatargandannotation(arg)
-        if defaults and i >= firstdefault:
-            spec = spec + formatvalue(defaults[i - firstdefault])
-        specs.append(spec)
-        if posonlyargs and arg == posonlyargs[-1]:
-            specs.append('/')
-    if varargs is not None:
-        specs.append(formatvarargs(formatargandannotation(varargs)))
-    else:
-        if kwonlyargs:
-            specs.append('*')
-    if kwonlyargs:
+    def format_positional():
+        out = []
+        firstdefault = len(args) - len(defaults) if defaults else 0
+        for i, arg in enumerate(args):
+            spec = formatargandannotation(arg)
+            if defaults and i >= firstdefault:
+                spec = spec + formatvalue(defaults[i - firstdefault])
+            out.append(spec)
+            if posonlyargs and arg == posonlyargs[-1]:
+                out.append('/')
+        return out
+
+    def format_kwonly():
+        out = []
         for kwonlyarg in kwonlyargs:
             spec = formatargandannotation(kwonlyarg)
             if kwonlydefaults and kwonlyarg in kwonlydefaults:
                 spec += formatvalue(kwonlydefaults[kwonlyarg])
-            specs.append(spec)
+            out.append(spec)
+        return out
+
+    specs = format_positional()
+    if varargs is not None:
+        specs.append(formatvarargs(formatargandannotation(varargs)))
+    elif kwonlyargs:
+        specs.append('*')
+    specs.extend(format_kwonly())
     if varkw is not None:
         specs.append(formatvarkw(formatargandannotation(varkw)))
     result = '(' + ', '.join(specs) + ')'
