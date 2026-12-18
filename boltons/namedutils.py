@@ -120,6 +120,52 @@ class {typename}(tuple):
 {field_defs}
 '''
 
+def _is_invalid_field(name, seen):
+    return (not all(c.isalnum() or c == '_' for c in name)
+            or not name.isidentifier()
+            or _iskeyword(name)
+            or not name
+            or name[0].isdigit()
+            or name.startswith('_')
+            or name in seen)
+
+
+def _rename_invalid_fields(field_names):
+    """Replace invalid or duplicate names in-place with positional ones."""
+    seen = set()
+    for index, name in enumerate(field_names):
+        if _is_invalid_field(name, seen):
+            field_names[index] = '_%d' % index
+        seen.add(name)
+
+
+def _validate_name(name):
+    if not name or not all(c.isalnum() or c == '_' for c in name):
+        raise ValueError('Type names and field names must be non-empty '
+                         'and can only contain alphanumeric characters '
+                         'and underscores: %r' % name)
+    if _iskeyword(name):
+        raise ValueError('Type names and field names cannot be a '
+                         'keyword: %r' % name)
+    if name[0].isdigit():
+        raise ValueError('Type names and field names cannot start with '
+                         'a number: %r' % name)
+    if not name.isidentifier():
+        raise ValueError('Type names and field names must be valid '
+                         'identifiers: %r' % name)
+
+
+def _validate_field_names(field_names, rename):
+    seen = set()
+    for name in field_names:
+        if name.startswith('_') and not rename:
+            raise ValueError('Field names cannot start with an underscore: '
+                             '%r' % name)
+        if name in seen:
+            raise ValueError('Encountered duplicate field name: %r' % name)
+        seen.add(name)
+
+
 def namedtuple(typename, field_names, verbose=False, rename=False):
     """Returns a new subclass of tuple with named fields.
 
@@ -149,39 +195,10 @@ def namedtuple(typename, field_names, verbose=False, rename=False):
         field_names = field_names.replace(',', ' ').split()
     field_names = [str(x) for x in field_names]
     if rename:
-        seen = set()
-        for index, name in enumerate(field_names):
-            if (not all(c.isalnum() or c == '_' for c in name)
-                or not name.isidentifier()
-                or _iskeyword(name)
-                or not name
-                or name[0].isdigit()
-                or name.startswith('_')
-                or name in seen):
-                field_names[index] = '_%d' % index
-            seen.add(name)
+        _rename_invalid_fields(field_names)
     for name in [typename] + field_names:
-        if not name or not all(c.isalnum() or c == '_' for c in name):
-            raise ValueError('Type names and field names must be non-empty '
-                             'and can only contain alphanumeric characters '
-                             'and underscores: %r' % name)
-        if _iskeyword(name):
-            raise ValueError('Type names and field names cannot be a '
-                             'keyword: %r' % name)
-        if name[0].isdigit():
-            raise ValueError('Type names and field names cannot start with '
-                             'a number: %r' % name)
-        if not name.isidentifier():
-            raise ValueError('Type names and field names must be valid '
-                             'identifiers: %r' % name)
-    seen = set()
-    for name in field_names:
-        if name.startswith('_') and not rename:
-            raise ValueError('Field names cannot start with an underscore: '
-                             '%r' % name)
-        if name in seen:
-            raise ValueError('Encountered duplicate field name: %r' % name)
-        seen.add(name)
+        _validate_name(name)
+    _validate_field_names(field_names, rename)
 
     # Fill-in the class template
     fmt_kw = {'typename': typename}
