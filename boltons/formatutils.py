@@ -175,18 +175,21 @@ def get_format_args(fstr):
 
     for lit, fname, fspec, conv in formatter.parse(fstr):
         if fname is not None:
-            type_char = fspec[-1:]
-            fname_list = re.split('[.[]', fname)
-            if len(fname_list) > 1:
-                raise ValueError('encountered compound format arg: %r' % fname)
-            if not fname_list or not fname_list[0]:
-                raise ValueError('encountered anonymous positional argument')
-            _add_arg(fname, type_char)
+            _validate_format_arg_name(fname)
+            _add_arg(fname, fspec[-1:])
             for sublit, subfname, _, _ in formatter.parse(fspec):
                 # TODO: positional and anon args not allowed here.
                 if subfname is not None:
                     _add_arg(subfname)
     return fargs, fkwargs
+
+
+def _validate_format_arg_name(fname):
+    fname_list = re.split('[.[]', fname)
+    if len(fname_list) > 1:
+        raise ValueError('encountered compound format arg: %r' % fname)
+    if not fname_list or not fname_list[0]:
+        raise ValueError('encountered anonymous positional argument')
 
 
 def tokenize_format_str(fstr, resolve_pos=True):
