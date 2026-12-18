@@ -138,6 +138,61 @@ def trace_print_hook(event, label, obj, attr_name,
     return
 
 
+def _get_which_func(which):
+    if isinstance(which, str):
+        return lambda attr_name, attr_val: attr_name == which
+    elif callable(getattr(which, '__contains__', None)):
+        return lambda attr_name, attr_val: attr_name in which
+    elif which is None or callable(which):
+        return which
+    raise TypeError('expected attr name(s) or callable, not: %r' % which)
+
+
+def _traced_call(func, a, kw, hook, obj, attr_name, label, flags):
+    do_call, do_raise, do_return = flags
+    if do_call:
+        hook(event='call', label=label, obj=obj,
+             attr_name=attr_name, args=a, kwargs=kw)
+    ret = None
+    try:
+        ret = func(*a, **kw)
+    except Exception:
+        if not do_raise:
+            raise
+        if not hook(event='raise', label=label, obj=obj,
+                    attr_name=attr_name, args=a, kwargs=kw,
+                    result=sys.exc_info()):
+            raise
+    if do_return:
+        hook(event='return', label=label, obj=obj,
+             attr_name=attr_name, args=a, kwargs=kw, result=ret)
+    return ret
+
+
+def _copy_func_meta(wrapped, func):
+    wrapped.__name__ = func.__name__
+    wrapped.__doc__ = func.__doc__
+    try:
+        wrapped.__module__ = func.__module__
+    except Exception:
+        pass
+    try:
+        if func.__dict__:
+            wrapped.__dict__.update(func.__dict__)
+    except Exception:
+        pass
+
+
+def _new_traced_instance(trace_type, obj):
+    for cls in trace_type.__mro__:
+        try:
+            return cls.__new__(trace_type)
+        except Exception:
+            pass
+    raise TypeError('unable to wrap_trace %r instance %r'
+                    % (obj.__class__, obj))
+
+
 def wrap_trace(obj, hook=trace_print_hook,
                which=None, events=None, label=None):
     """Monitor an object for interactions. Whenever code calls a method,
@@ -174,14 +229,7 @@ def wrap_trace(obj, hook=trace_print_hook,
     # TODO: test classmethod/staticmethod/property
     # TODO: wrap __dict__ for old-style classes?
 
-    if isinstance(which, str):
-        which_func = lambda attr_name, attr_val: attr_name == which
-    elif callable(getattr(which, '__contains__', None)):
-        which_func = lambda attr_name, attr_val: attr_name in which
-    elif which is None or callable(which):
-        which_func = which
-    else:
-        raise TypeError('expected attr name(s) or callable, not: %r' % which)
+    which_func = _get_which_func(which)
 
     label = label or hex(id(obj))
 
@@ -196,37 +244,10 @@ def wrap_trace(obj, hook=trace_print_hook,
 
     def wrap_method(attr_name, func, _hook=hook, _label=label):
         def wrapped(*a, **kw):
-            a = a[1:]
-            if do_call:
-                hook(event='call', label=_label, obj=obj,
-                     attr_name=attr_name, args=a, kwargs=kw)
-            if do_raise:
-                try:
-                    ret = func(*a, **kw)
-                except Exception:
-                    if not hook(event='raise', label=_label, obj=obj,
-                                attr_name=attr_name, args=a, kwargs=kw,
-                                result=sys.exc_info()):
-                        raise
-                    ret = None
-            else:
-                ret = func(*a, **kw)
-            if do_return:
-                hook(event='return', label=_label, obj=obj,
-                     attr_name=attr_name, args=a, kwargs=kw, result=ret)
-            return ret
+            return _traced_call(func, a[1:], kw, hook, obj, attr_name, _label,
+                                (do_call, do_raise, do_return))
 
-        wrapped.__name__ = func.__name__
-        wrapped.__doc__ = func.__doc__
-        try:
-            wrapped.__module__ = func.__module__
-        except Exception:
-            pass
-        try:
-            if func.__dict__:
-                wrapped.__dict__.update(func.__dict__)
-        except Exception:
-            pass
+        _copy_func_meta(wrapped, func)
         return wrapped
 
     def __getattribute__(self, attr_name):
@@ -249,6 +270,9 @@ def wrap_trace(obj, hook=trace_print_hook,
             hook('del', label, obj, attr_name, (), {})
         return
 
+    special = {'__getattribute__': __getattribute__,
+               '__setattr__': __setattr__,
+               '__delattr__': __delattr__}
     attrs = {}
     for attr_name in dir(obj):
         try:
@@ -261,15 +285,10 @@ def wrap_trace(obj, hook=trace_print_hook,
         elif which_func and not which_func(attr_name, attr_val):
             continue
 
-        if attr_name == '__getattribute__':
-            wrapped_method = __getattribute__
-        elif attr_name == '__setattr__':
-            wrapped_method = __setattr__
-        elif attr_name == '__delattr__':
-            wrapped_method = __delattr__
+        if attr_name in special:
+            attrs[attr_name] = special[attr_name]
         else:
-            wrapped_method = wrap_method(attr_name, attr_val)
-        attrs[attr_name] = wrapped_method
+            attrs[attr_name] = wrap_method(attr_name, attr_val)
 
     cls_name = obj.__class__.__name__
     if cls_name == cls_name.lower():
@@ -285,12 +304,6 @@ def wrap_trace(obj, hook=trace_print_hook,
         bases = (obj.__class__, object)
 
     trace_type = type(type_name, bases, attrs)
-    for cls in trace_type.__mro__:
-        try:
-            return cls.__new__(trace_type)
-        except Exception:
-            pass
-    raise TypeError('unable to wrap_trace %r instance %r'
-                    % (obj.__class__, obj))
+    return _new_traced_instance(trace_type, obj)
 
 
