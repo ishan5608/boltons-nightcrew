@@ -133,6 +133,18 @@ def to_unicode(obj):
 _FIND_ALL_URL_RE = re.compile(r"""\b((?:([\w-]+):(/{1,3})|www[.])(?:(?:(?:[^\s&()<>]|&amp;|&quot;)*(?:[^!"#$%'()*+,.:;<=>?@\[\]^`{|}~\s]))|(?:\((?:[^\s&()]|&amp;|&quot;)*\)))+)""")
 
 
+def _url_from_match(url_text, default_scheme, schemes):
+    """Return a URL for matched text, or None if it is filtered out."""
+    url = URL(url_text)
+    if not url.scheme:
+        if not default_scheme:
+            return None
+        url = URL(default_scheme + '://' + url_text)
+    if schemes and url.scheme not in schemes:
+        return None
+    return url
+
+
 def find_all_links(text, with_text=False, default_scheme='https', schemes=()):
     """This function uses heuristics to searches plain text for strings
     that look like URLs, returning a :class:`list` of :class:`URL`
@@ -183,25 +195,15 @@ def find_all_links(text, with_text=False, default_scheme='https', schemes=()):
             _add(text[prev_end:start])
         prev_end = end
         try:
-            cur_url_text = match.group(0)
-            cur_url = URL(cur_url_text)
-            if not cur_url.scheme:
-                if default_scheme:
-                    cur_url = URL(default_scheme + '://' + cur_url_text)
-                else:
-                    if with_text:
-                        _add_text(text[start:end])
-                    continue
-            if schemes and cur_url.scheme not in schemes:
-                if with_text:
-                    _add_text(text[start:end])
-            else:
-                _add(cur_url)
+            cur_url = _url_from_match(match.group(0), default_scheme, schemes)
         except URLParseError:
             # currently this should only be hit with broken port
             # strings. the regex above doesn't support ipv6 addresses
-            if with_text:
-                _add_text(text[start:end])
+            cur_url = None
+        if cur_url is not None:
+            _add(cur_url)
+        elif with_text:
+            _add_text(text[start:end])
 
     if with_text:
         tail = text[prev_end:]
