@@ -1196,28 +1196,32 @@ class OrderedMultiDict(dict):
         # E and F are throwback names to the dict() __doc__
         if E is self:
             return
-        self_add = self.add
         if isinstance(E, OrderedMultiDict):
-            for k in E:
-                if k in self:
-                    del self[k]
-            for k, v in E.iteritems(multi=True):
-                self_add(k, v)
+            self._update_from_omd(E)
         elif callable(getattr(E, 'keys', None)):
             for k in E.keys():
                 self[k] = E[k]
         else:
-            seen = set()
-            seen_add = seen.add
-            for k, v in E:
-                if k not in seen:
-                    if k in self:
-                        del self[k]
-                    seen_add(k)
-                self_add(k, v)
+            self._update_from_pairs(E)
         for k in F:
             self[k] = F[k]
         return
+
+    def _update_from_omd(self, E):
+        for k in E:
+            if k in self:
+                del self[k]
+        for k, v in E.iteritems(multi=True):
+            self.add(k, v)
+
+    def _update_from_pairs(self, pairs):
+        seen = set()
+        for k, v in pairs:
+            if k not in seen:
+                if k in self:
+                    del self[k]
+                seen.add(k)
+            self.add(k, v)
 
     def update_extend(self, E, **F):
         """Add items from a dictionary, iterable, and/or keyword
