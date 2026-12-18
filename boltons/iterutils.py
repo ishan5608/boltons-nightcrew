@@ -1211,6 +1211,45 @@ def _remap_do_visit(visit, trace_visit, reraise_visit, path, key, value):
     return visited_item
 
 
+def _remap_check_args(visit, enter, exit, kwargs):
+    for name, func in (('visit', visit), ('enter', enter), ('exit', exit)):
+        if not callable(func):
+            raise TypeError('%s expected callable, not: %r' % (name, func))
+    reraise_visit = kwargs.pop('reraise_visit', True)
+    trace_enter, trace_exit, trace_visit = _remap_parse_trace(kwargs.pop('trace', ()))
+
+    if kwargs:
+        raise TypeError('unexpected keyword arguments: %r' % kwargs.keys())
+    return reraise_visit, trace_enter, trace_exit, trace_visit
+
+
+def _remap_enter_step(enter, trace_enter, path, key, value, root, registry,
+                      stack, new_items_stack):
+    """Returns the new path if the value is traversed, else None."""
+    new_parent, new_items = _remap_do_enter(enter, trace_enter, path,
+                                            key, value)
+    if new_items is False:
+        return None
+    # traverse unless False is explicitly passed
+    registry[id(value)] = new_parent
+    new_items_stack.append((path, []))
+    if value is not root:
+        path += (key,)
+    stack.append((_REMAP_EXIT, (key, new_parent, value)))
+    if new_items:
+        stack.extend(reversed(list(new_items)))
+    if trace_enter:
+        print(' .. remap stack size now:', len(stack))
+    return path
+
+
+def _remap_visit_step(visit, trace_visit, reraise_visit, path, key, value):
+    if visit is _orig_default_visit:
+        # avoid function call overhead by inlining identity operation
+        return (key, value)
+    return _remap_do_visit(visit, trace_visit, reraise_visit, path, key, value)
+
+
 def remap(
         root,
         visit=default_visit,
@@ -1324,14 +1363,8 @@ def remap(
     """
     # TODO: improve argument formatting in sphinx doc
     # TODO: enter() return (False, items) to continue traverse but cancel copy?
-    for name, func in (('visit', visit), ('enter', enter), ('exit', exit)):
-        if not callable(func):
-            raise TypeError('%s expected callable, not: %r' % (name, func))
-    reraise_visit = kwargs.pop('reraise_visit', True)
-    trace_enter, trace_exit, trace_visit = _remap_parse_trace(kwargs.pop('trace', ()))
-
-    if kwargs:
-        raise TypeError('unexpected keyword arguments: %r' % kwargs.keys())
+    reraise_visit, trace_enter, trace_exit, trace_visit = _remap_check_args(
+        visit, enter, exit, kwargs)
 
     path, registry, stack = (), {}, [(None, root)]
     new_items_stack = []
@@ -1346,28 +1379,16 @@ def remap(
         elif cache and id_value in registry:
             value = registry[id_value]
         else:
-            new_parent, new_items = _remap_do_enter(enter, trace_enter, path,
-                                                    key, value)
-            if new_items is not False:
-                # traverse unless False is explicitly passed
-                registry[id_value] = new_parent
-                new_items_stack.append((path, []))
-                if value is not root:
-                    path += (key,)
-                stack.append((_REMAP_EXIT, (key, new_parent, value)))
-                if new_items:
-                    stack.extend(reversed(list(new_items)))
-                if trace_enter:
-                    print(' .. remap stack size now:', len(stack))
+            new_path = _remap_enter_step(enter, trace_enter, path, key, value,
+                                         root, registry, stack,
+                                         new_items_stack)
+            if new_path is not None:
+                path = new_path
                 continue
-        if visit is _orig_default_visit:
-            # avoid function call overhead by inlining identity operation
-            visited_item = (key, value)
-        else:
-            visited_item = _remap_do_visit(visit, trace_visit, reraise_visit,
-                                           path, key, value)
-            if visited_item is False:
-                continue  # drop
+        visited_item = _remap_visit_step(visit, trace_visit, reraise_visit,
+                                         path, key, value)
+        if visited_item is False:
+            continue  # drop
         try:
             new_items_stack[-1][1].append(visited_item)
         except IndexError:
