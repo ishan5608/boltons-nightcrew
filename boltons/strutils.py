@@ -843,42 +843,35 @@ def args2cmd(args, sep=' '):
     or search http://msdn.microsoft.com for
     "Parsing C++ Command-Line Arguments"
     """
-    result = []
-    needquote = False
-    for arg in args:
-        bs_buf = []
+    return sep.join(_escape_cmd_arg(arg) for arg in args)
 
-        # Add the separator between this argument and the others
-        if result:
-            result.append(sep)
 
-        needquote = (" " in arg) or ("\t" in arg) or not arg
-        if needquote:
-            result.append('"')
+def _escape_cmd_arg(arg):
+    needquote = (" " in arg) or ("\t" in arg) or not arg
+    result = ['"'] if needquote else []
+    bs_buf = []
 
-        for c in arg:
-            if c == '\\':
-                # Don't know if we need to double yet.
-                bs_buf.append(c)
-            elif c == '"':
-                # Double backslashes.
-                result.append('\\' * len(bs_buf)*2)
-                bs_buf = []
-                result.append('\\"')
-            else:
-                # Normal char
-                if bs_buf:
-                    result.extend(bs_buf)
-                    bs_buf = []
-                result.append(c)
-
-        # Add remaining backslashes, if any.
-        if bs_buf:
+    for c in arg:
+        if c == '\\':
+            # Don't know if we need to double yet.
+            bs_buf.append(c)
+        elif c == '"':
+            # Double backslashes.
+            result.append('\\' * len(bs_buf) * 2)
+            bs_buf = []
+            result.append('\\"')
+        else:
+            # Normal char
             result.extend(bs_buf)
+            bs_buf = []
+            result.append(c)
 
-        if needquote:
-            result.extend(bs_buf)
-            result.append('"')
+    # Add remaining backslashes, if any.
+    result.extend(bs_buf)
+
+    if needquote:
+        result.extend(bs_buf)
+        result.append('"')
 
     return ''.join(result)
 
