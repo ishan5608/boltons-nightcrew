@@ -523,35 +523,44 @@ def iter_find_files(directory, patterns, ignored=None, include_dirs=False, max_d
     """
     if isinstance(patterns, str):
         patterns = [patterns]
-    pats_re = re.compile('|'.join([fnmatch.translate(p) for p in patterns]))
+    pats_re = _compile_globs(patterns)
 
     if not ignored:
         ignored = []
     elif isinstance(ignored, str):
         ignored = [ignored]
-    ign_re = re.compile('|'.join([fnmatch.translate(p) for p in ignored]))
+    ign_re = _compile_globs(ignored)
     directory = os.fspath(directory)
     for root, dirs, files in os.walk(directory):
-        if max_depth is not None:
-            rel_root = os.path.relpath(root, directory)
-            depth = 0 if rel_root == os.curdir else rel_root.count(os.path.sep) + 1
-            if depth > max_depth:
-                continue
+        if not _within_max_depth(root, directory, max_depth):
+            continue
         if include_dirs:
-            for basename in dirs:
-                if pats_re.match(basename):
-                    if ignored and ign_re.match(basename):
-                        continue
-                    filename = os.path.join(root, basename)
-                    yield filename
-
-        for basename in files:
-            if pats_re.match(basename):
-                if ignored and ign_re.match(basename):
-                    continue
-                filename = os.path.join(root, basename)
+            for filename in _iter_matching(root, dirs, pats_re, ign_re, ignored):
                 yield filename
+        for filename in _iter_matching(root, files, pats_re, ign_re, ignored):
+            yield filename
     return
+
+
+def _compile_globs(patterns):
+    return re.compile('|'.join([fnmatch.translate(p) for p in patterns]))
+
+
+def _within_max_depth(root, directory, max_depth):
+    if max_depth is None:
+        return True
+    rel_root = os.path.relpath(root, directory)
+    depth = 0 if rel_root == os.curdir else rel_root.count(os.path.sep) + 1
+    return depth <= max_depth
+
+
+def _iter_matching(root, basenames, pats_re, ign_re, ignored):
+    for basename in basenames:
+        if not pats_re.match(basename):
+            continue
+        if ignored and ign_re.match(basename):
+            continue
+        yield os.path.join(root, basename)
 
 
 def copy_tree(src, dst, symlinks=False, ignore=None):
