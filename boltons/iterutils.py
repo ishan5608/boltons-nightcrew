@@ -1152,6 +1152,65 @@ def default_exit(path, key, old_parent, new_parent, new_items):
     return ret
 
 
+def _remap_parse_trace(trace):
+    if trace is True:
+        trace = ('visit', 'enter', 'exit')
+    elif isinstance(trace, str):
+        trace = (trace,)
+    if not isinstance(trace, (tuple, list, set)):
+        raise TypeError('trace expected tuple of event names, not: %r' % trace)
+    return 'enter' in trace, 'exit' in trace, 'visit' in trace
+
+
+def _remap_do_exit(exit, trace_exit, value, registry, new_items_stack):
+    key, new_parent, old_parent = value
+    path, new_items = new_items_stack.pop()
+    if trace_exit:
+        print(' .. remap exit:', path, '-', key, '-',
+              old_parent, '-', new_parent, '-', new_items)
+    value = exit(path, key, old_parent, new_parent, new_items)
+    if trace_exit:
+        print(' .. remap exit result:', value)
+    registry[id(old_parent)] = value
+    return path, key, value
+
+
+def _remap_do_enter(enter, trace_enter, path, key, value):
+    if trace_enter:
+        print(' .. remap enter:', path, '-', key, '-', value)
+    res = enter(path, key, value)
+    if trace_enter:
+        print(' .. remap enter result:', res)
+    try:
+        new_parent, new_items = res
+    except TypeError:
+        # TODO: handle False?
+        raise TypeError('enter should return a tuple of (new_parent,'
+                        ' items_iterator), not: %r' % res)
+    return new_parent, new_items
+
+
+def _remap_do_visit(visit, trace_visit, reraise_visit, path, key, value):
+    """Returns the visited (key, value) item, or False to drop it."""
+    try:
+        if trace_visit:
+            print(' .. remap visit:', path, '-', key, '-', value)
+        visited_item = visit(path, key, value)
+    except Exception:
+        if reraise_visit:
+            raise
+        visited_item = True
+    if visited_item is False:
+        if trace_visit:
+            print(' .. remap visit result: <drop>')
+        return False
+    if visited_item is True:
+        visited_item = (key, value)
+    if trace_visit:
+        print(' .. remap visit result:', visited_item)
+    return visited_item
+
+
 def remap(
         root,
         visit=default_visit,
@@ -1265,21 +1324,11 @@ def remap(
     """
     # TODO: improve argument formatting in sphinx doc
     # TODO: enter() return (False, items) to continue traverse but cancel copy?
-    if not callable(visit):
-        raise TypeError('visit expected callable, not: %r' % visit)
-    if not callable(enter):
-        raise TypeError('enter expected callable, not: %r' % enter)
-    if not callable(exit):
-        raise TypeError('exit expected callable, not: %r' % exit)
+    for name, func in (('visit', visit), ('enter', enter), ('exit', exit)):
+        if not callable(func):
+            raise TypeError('%s expected callable, not: %r' % (name, func))
     reraise_visit = kwargs.pop('reraise_visit', True)
-    trace = kwargs.pop('trace', ())
-    if trace is True:
-        trace = ('visit', 'enter', 'exit')
-    elif isinstance(trace, str):
-        trace = (trace,)
-    if not isinstance(trace, (tuple, list, set)):
-        raise TypeError('trace expected tuple of event names, not: %r' % trace)
-    trace_enter, trace_exit, trace_visit = 'enter' in trace, 'exit' in trace, 'visit' in trace
+    trace_enter, trace_exit, trace_visit = _remap_parse_trace(kwargs.pop('trace', ()))
 
     if kwargs:
         raise TypeError('unexpected keyword arguments: %r' % kwargs.keys())
@@ -1290,32 +1339,15 @@ def remap(
         key, value = stack.pop()
         id_value = id(value)
         if key is _REMAP_EXIT:
-            key, new_parent, old_parent = value
-            id_value = id(old_parent)
-            path, new_items = new_items_stack.pop()
-            if trace_exit:
-                print(' .. remap exit:', path, '-', key, '-',
-                      old_parent, '-', new_parent, '-', new_items)
-            value = exit(path, key, old_parent, new_parent, new_items)
-            if trace_exit:
-                print(' .. remap exit result:', value)
-            registry[id_value] = value
+            path, key, value = _remap_do_exit(exit, trace_exit, value,
+                                              registry, new_items_stack)
             if not new_items_stack:
                 continue
         elif cache and id_value in registry:
             value = registry[id_value]
         else:
-            if trace_enter:
-                print(' .. remap enter:', path, '-', key, '-', value)
-            res = enter(path, key, value)
-            if trace_enter:
-                print(' .. remap enter result:', res)
-            try:
-                new_parent, new_items = res
-            except TypeError:
-                # TODO: handle False?
-                raise TypeError('enter should return a tuple of (new_parent,'
-                                ' items_iterator), not: %r' % res)
+            new_parent, new_items = _remap_do_enter(enter, trace_enter, path,
+                                                    key, value)
             if new_items is not False:
                 # traverse unless False is explicitly passed
                 registry[id_value] = new_parent
@@ -1332,25 +1364,10 @@ def remap(
             # avoid function call overhead by inlining identity operation
             visited_item = (key, value)
         else:
-            try:
-                if trace_visit:
-                    print(' .. remap visit:', path, '-', key, '-', value)
-                visited_item = visit(path, key, value)
-            except Exception:
-                if reraise_visit:
-                    raise
-                visited_item = True
+            visited_item = _remap_do_visit(visit, trace_visit, reraise_visit,
+                                           path, key, value)
             if visited_item is False:
-                if trace_visit:
-                    print(' .. remap visit result: <drop>')
                 continue  # drop
-            elif visited_item is True:
-                visited_item = (key, value)
-            if trace_visit:
-                print(' .. remap visit result:', visited_item)
-            # TODO: typecheck?
-            #    raise TypeError('expected (key, value) from visit(),'
-            #                    ' not: %r' % visited_item)
         try:
             new_items_stack[-1][1].append(visited_item)
         except IndexError:
