@@ -658,6 +658,17 @@ class URL:
             self.host = self.host.lower()
         return
 
+    def _resolve_nav_path(self, dest):
+        query_params = dest.query_params
+        if not dest.path:
+            if not query_params:
+                query_params = self.query_params
+            return list(self.path_parts), query_params
+        if dest.path.startswith('/'):   # absolute path
+            return list(dest.path_parts), query_params
+        # relative path
+        return list(self.path_parts[:-1]) + list(dest.path_parts), query_params
+
     def navigate(self, dest):
         """Factory method that returns a _new_ :class:`URL` based on a given
         destination, *dest*. Useful for navigating those relative
@@ -685,18 +696,7 @@ class URL:
             ret = URL(dest) if orig_dest is None else dest
             ret.normalize()
             return ret
-        query_params = dest.query_params
-
-        if dest.path:
-            if dest.path.startswith('/'):   # absolute path
-                new_path_parts = list(dest.path_parts)
-            else:  # relative path
-                new_path_parts = list(self.path_parts[:-1]) \
-                               + list(dest.path_parts)
-        else:
-            new_path_parts = list(self.path_parts)
-            if not query_params:
-                query_params = self.query_params
+        new_path_parts, query_params = self._resolve_nav_path(dest)
 
         ret = self.from_parts(scheme=dest.scheme or self.scheme,
                               host=dest.host or self.host,
