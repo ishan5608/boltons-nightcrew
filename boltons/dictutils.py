@@ -356,25 +356,29 @@ class OrderedMultiDict(dict):
         except TypeError:
             return False
         if isinstance(other, OrderedMultiDict):
-            selfi = self.iteritems(multi=True)
-            otheri = other.iteritems(multi=True)
-            zipped_items = zip_longest(selfi, otheri, fillvalue=_MISSING)
-            for selfitem, otheritem in zipped_items:
-                if selfitem is _MISSING or otheritem is _MISSING:
-                    return False
-                (selfk, selfv), (otherk, otherv) = selfitem, otheritem
-                if selfk != otherk or selfv != otherv:
-                    return False
-            return True
+            return self._eq_multi(other)
         elif hasattr(other, 'keys'):
-            for selfk in self:
-                try:
-                    if other[selfk] != self[selfk]:
-                        return False
-                except KeyError:
-                    return False
-            return True
+            return self._eq_mapping(other)
         return False
+
+    def _eq_multi(self, other):
+        selfi = self.iteritems(multi=True)
+        otheri = other.iteritems(multi=True)
+        for selfitem, otheritem in zip_longest(selfi, otheri, fillvalue=_MISSING):
+            if selfitem is _MISSING or otheritem is _MISSING:
+                return False
+            if selfitem[0] != otheritem[0] or selfitem[1] != otheritem[1]:
+                return False
+        return True
+
+    def _eq_mapping(self, other):
+        for selfk in self:
+            try:
+                if other[selfk] != self[selfk]:
+                    return False
+            except KeyError:
+                return False
+        return True
 
     def __ne__(self, other):
         return not (self == other)
