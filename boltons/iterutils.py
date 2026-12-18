@@ -1378,6 +1378,24 @@ class PathAccessError(KeyError, IndexError, TypeError):
                 % (self.seg, self.path, self.exc))
 
 
+def _get_path_step(cur, seg, path):
+    try:
+        return cur[seg]
+    except (KeyError, IndexError) as exc:
+        raise PathAccessError(exc, seg, path)
+    except TypeError as exc:
+        # either string index in a list, or a parent that
+        # doesn't support indexing
+        try:
+            seg = int(seg)
+            return cur[seg]
+        except (ValueError, KeyError, IndexError, TypeError):
+            if not is_iterable(cur):
+                exc = TypeError('%r object is not indexable'
+                                % type(cur).__name__)
+            raise PathAccessError(exc, seg, path)
+
+
 def get_path(root, path, default=_UNSET):
     """Retrieve a value from a nested object via a tuple representing the
     lookup path.
@@ -1417,21 +1435,7 @@ def get_path(root, path, default=_UNSET):
     cur = root
     try:
         for seg in path:
-            try:
-                cur = cur[seg]
-            except (KeyError, IndexError) as exc:
-                raise PathAccessError(exc, seg, path)
-            except TypeError as exc:
-                # either string index in a list, or a parent that
-                # doesn't support indexing
-                try:
-                    seg = int(seg)
-                    cur = cur[seg]
-                except (ValueError, KeyError, IndexError, TypeError):
-                    if not is_iterable(cur):
-                        exc = TypeError('%r object is not indexable'
-                                        % type(cur).__name__)
-                    raise PathAccessError(exc, seg, path)
+            cur = _get_path_step(cur, seg, path)
     except PathAccessError:
         if default is _UNSET:
             raise
