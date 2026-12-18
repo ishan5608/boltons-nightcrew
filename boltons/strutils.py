@@ -1156,24 +1156,7 @@ class MultiReplace:
 
         for idx, vals in enumerate(sub_map):
             group_name = f'group{idx}'
-            if isinstance(vals[0], str):
-                # If we're not treating input strings like a regex, escape it
-                if not options['regex']:
-                    exp = re.escape(vals[0])
-                else:
-                    exp = vals[0]
-            else:
-                # Compiled pattern: scope its flags to its own group so
-                # they survive being combined into one expression.
-                exp = vals[0].pattern
-                flag_letters = ''.join(
-                    letter for flag, letter in _SCOPED_FLAG_LETTERS
-                    if vals[0].flags & flag)
-                if flag_letters:
-                    if vals[0].flags & re.VERBOSE:
-                        # end any trailing comment before the closing paren
-                        exp += '\n'
-                    exp = f'(?{flag_letters}:{exp})'
+            exp = self._build_expression(vals[0], options['regex'])
 
             regex_values.append(f'(?P<{group_name}>{exp})')
             self.group_map[group_name] = vals[1]
@@ -1182,6 +1165,25 @@ class MultiReplace:
             '|'.join(regex_values),
             flags=options['flags']
         )
+
+    @staticmethod
+    def _build_expression(key, is_regex):
+        """Build the regex source for a single search key."""
+        if isinstance(key, str):
+            # If we're not treating input strings like a regex, escape it
+            return key if is_regex else re.escape(key)
+        # Compiled pattern: scope its flags to its own group so
+        # they survive being combined into one expression.
+        exp = key.pattern
+        flag_letters = ''.join(
+            letter for flag, letter in _SCOPED_FLAG_LETTERS
+            if key.flags & flag)
+        if not flag_letters:
+            return exp
+        if key.flags & re.VERBOSE:
+            # end any trailing comment before the closing paren
+            exp += '\n'
+        return f'(?{flag_letters}:{exp})'
 
     def _get_value(self, match):
         """Given a match object find replacement value."""
