@@ -372,11 +372,8 @@ class Table:
                 return cls(headers=headers, metadata=metadata)
             to_check = data[0]
             if not _data_type:
-                for it in cls._input_types:
-                    if it.check_type(to_check):
-                        _data_type = it
-                        break
-                else:
+                _data_type = cls._find_input_type(to_check)
+                if _data_type is None:
                     # not particularly happy about this rewind-y approach
                     is_seq = False
                     to_check = data
@@ -387,11 +384,8 @@ class Table:
                 return cls([[data]], headers=headers, metadata=metadata)
             to_check = data
         if not _data_type:
-            for it in cls._input_types:
-                if it.check_type(to_check):
-                    _data_type = it
-                    break
-            else:
+            _data_type = cls._find_input_type(to_check)
+            if _data_type is None:
                 raise UnsupportedData('unsupported data type %r'
                                       % type(data))
         if headers is _MISSING:
@@ -401,18 +395,28 @@ class Table:
         else:
             entries = [_data_type.get_entry(data, headers)]
         if max_depth > 1:
-            new_max_depth = max_depth - 1
-            for i, entry in enumerate(entries):
-                for j, cell in enumerate(entry):
-                    if type(cell) in _DNR:
-                        # optimization to avoid function overhead
-                        continue
-                    try:
-                        entries[i][j] = cls.from_data(cell,
-                                                      max_depth=new_max_depth)
-                    except UnsupportedData:
-                        continue
+            cls._nest_entries(entries, max_depth - 1)
         return cls(entries, headers=headers, metadata=metadata)
+
+    @classmethod
+    def _find_input_type(cls, to_check):
+        for it in cls._input_types:
+            if it.check_type(to_check):
+                return it
+        return None
+
+    @classmethod
+    def _nest_entries(cls, entries, new_max_depth):
+        for i, entry in enumerate(entries):
+            for j, cell in enumerate(entry):
+                if type(cell) in _DNR:
+                    # optimization to avoid function overhead
+                    continue
+                try:
+                    entries[i][j] = cls.from_data(cell,
+                                                  max_depth=new_max_depth)
+                except UnsupportedData:
+                    continue
 
     def __len__(self):
         return len(self._data)
