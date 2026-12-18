@@ -483,45 +483,51 @@ class URL:
         # for other usage schemes.
         ud = DEFAULT_PARSED_URL
         if url:
-            if isinstance(url, URL):
-                url = url.to_text()  # better way to copy URLs?
-            elif isinstance(url, bytes):
-                try:
-                    url = url.decode(DEFAULT_ENCODING)
-                except UnicodeDecodeError as ude:
-                    raise URLParseError('expected text or %s-encoded bytes.'
-                                        ' try decoding the url bytes and'
-                                        ' passing the result. (got: %s)'
-                                        % (DEFAULT_ENCODING, ude))
-            ud = parse_url(url)
+            ud = parse_url(self._url_to_text(url))
 
         _e = ''
         self.scheme = ud['scheme'] or _e
         self._netloc_sep = ud['_netloc_sep'] or _e
-        self.username = (unquote(ud['username'])
-                         if '%' in (ud['username'] or _e) else ud['username'] or _e)
-        self.password = (unquote(ud['password'])
-                         if '%' in (ud['password'] or _e) else ud['password'] or _e)
+        self.username = self._unquote_part(ud['username'])
+        self.password = self._unquote_part(ud['password'])
         self.family = ud['family']
-
-        if not ud['host']:
-            self.host = _e
-        else:
-            try:
-                self.host = ud['host'].encode("ascii")
-            except UnicodeEncodeError:
-                self.host = ud['host']  # already non-ascii text
-            else:
-                self.host = self.host.decode("idna")
-
+        self.host = self._decode_host(ud['host'])
         self.port = ud['port']
         self.path_parts = tuple([unquote(p) if '%' in p else p for p
                                  in (ud['path'] or _e).split('/')])
         self._query = ud['query'] or _e
-        self.fragment = (unquote(ud['fragment'])
-                         if '%' in (ud['fragment'] or _e) else ud['fragment'] or _e)
+        self.fragment = self._unquote_part(ud['fragment'])
         # TODO: possibly use None as marker for empty vs missing
         return
+
+    @staticmethod
+    def _url_to_text(url):
+        if isinstance(url, URL):
+            return url.to_text()  # better way to copy URLs?
+        if isinstance(url, bytes):
+            try:
+                return url.decode(DEFAULT_ENCODING)
+            except UnicodeDecodeError as ude:
+                raise URLParseError('expected text or %s-encoded bytes.'
+                                    ' try decoding the url bytes and'
+                                    ' passing the result. (got: %s)'
+                                    % (DEFAULT_ENCODING, ude))
+        return url
+
+    @staticmethod
+    def _unquote_part(value):
+        value = value or ''
+        return unquote(value) if '%' in value else value
+
+    @staticmethod
+    def _decode_host(host):
+        if not host:
+            return ''
+        try:
+            ascii_host = host.encode("ascii")
+        except UnicodeEncodeError:
+            return host  # already non-ascii text
+        return ascii_host.decode("idna")
 
     @classmethod
     def from_parts(cls, scheme=None, host=None, path_parts=(), query_params=(),
