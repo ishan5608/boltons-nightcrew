@@ -463,30 +463,39 @@ class Stats:
         c2 = (2 * beta2) - (3 * beta1) - 6
 
         if round(c1, precision) == 0:
-            if round(beta2, precision) == 3:
-                return 0  # Normal
-            else:
-                if beta2 < 3:
-                    return 2  # Symmetric Beta
-                elif beta2 > 3:
-                    return 7
+            result = self._pearson_symmetric_type(beta2, precision)
         elif round(c2, precision) == 0:
-            return 3  # Gamma
+            result = 3  # Gamma
         else:
-            if c0 == 0:
-                # At exact zero, c2's sign selects the limiting Type I/VI.
-                return 1 if c2 < 0 else 6
-            k = c1 ** 2 / (4 * c0 * c2)
-            if k < 0:
-                return 1  # Beta
-            # The existing precision also widens the Type V boundary.
-            elif round(k, precision) == 1:
-                return 5  # Type V
-            elif k < 1:
-                return 4  # Type IV
-            else:
-                return 6  # Type VI
-        raise RuntimeError('missed a spot')
+            result = self._pearson_asymmetric_type(c0, c1, c2, precision)
+        if result is None:
+            raise RuntimeError('missed a spot')
+        return result
+
+    @staticmethod
+    def _pearson_symmetric_type(beta2, precision):
+        if round(beta2, precision) == 3:
+            return 0  # Normal
+        if beta2 < 3:
+            return 2  # Symmetric Beta
+        if beta2 > 3:
+            return 7
+        return None
+
+    @staticmethod
+    def _pearson_asymmetric_type(c0, c1, c2, precision):
+        if c0 == 0:
+            # At exact zero, c2's sign selects the limiting Type I/VI.
+            return 1 if c2 < 0 else 6
+        k = c1 ** 2 / (4 * c0 * c2)
+        if k < 0:
+            return 1  # Beta
+        # The existing precision also widens the Type V boundary.
+        if round(k, precision) == 1:
+            return 5  # Type V
+        if k < 1:
+            return 4  # Type IV
+        return 6  # Type VI
     pearson_type = _StatsProperty('pearson_type', _calc_pearson_type)
 
     @staticmethod
