@@ -417,43 +417,50 @@ def _args2sh(args, sep=' '):
 def _args2cmd(args, sep=' '):
     # see strutils
     result = []
-    needquote = False
     for arg in args:
-        bs_buf = []
-
         # Add a space to separate this argument from the others
         if result:
             result.append(' ')
-
-        needquote = (" " in arg) or ("\t" in arg) or not arg
-        if needquote:
-            result.append('"')
-
-        for c in arg:
-            if c == '\\':
-                # Don't know if we need to double yet.
-                bs_buf.append(c)
-            elif c == '"':
-                # Double backslashes.
-                result.append('\\' * len(bs_buf)*2)
-                bs_buf = []
-                result.append('\\"')
-            else:
-                # Normal char
-                if bs_buf:
-                    result.extend(bs_buf)
-                    bs_buf = []
-                result.append(c)
-
-        # Add remaining backslashes, if any.
-        if bs_buf:
-            result.extend(bs_buf)
-
-        if needquote:
-            result.extend(bs_buf)
-            result.append('"')
+        _append_cmd_arg(result, arg)
 
     return ''.join(result)
+
+
+def _append_cmd_arg(result, arg):
+    """Append one quoted/escaped argument to the ``result`` list."""
+    needquote = (" " in arg) or ("\t" in arg) or not arg
+    if needquote:
+        result.append('"')
+
+    bs_buf = _append_cmd_chars(result, arg)
+
+    # Add remaining backslashes, if any.
+    result.extend(bs_buf)
+
+    if needquote:
+        result.extend(bs_buf)
+        result.append('"')
+
+
+def _append_cmd_chars(result, arg):
+    """Append the characters of ``arg`` to ``result``, returning any
+    trailing backslash buffer."""
+    bs_buf = []
+    for c in arg:
+        if c == '\\':
+            # Don't know if we need to double yet.
+            bs_buf.append(c)
+        elif c == '"':
+            # Double backslashes.
+            result.append('\\' * len(bs_buf) * 2)
+            bs_buf = []
+            result.append('\\"')
+        else:
+            # Normal char
+            result.extend(bs_buf)
+            bs_buf = []
+            result.append(c)
+    return bs_buf
 
 
 ############################
