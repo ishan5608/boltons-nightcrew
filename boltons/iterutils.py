@@ -623,6 +623,28 @@ def backoff(start, stop, count=None, factor=2.0, jitter=False):
                              factor=factor, jitter=jitter))
 
 
+def _check_backoff_args(start, stop, factor):
+    if start < 0.0:
+        raise ValueError('expected start >= 0, not %r' % start)
+    if factor < 1.0:
+        raise ValueError('expected factor >= 1.0, not %r' % factor)
+    if stop == 0.0:
+        raise ValueError('expected stop >= 0')
+    if stop < start:
+        raise ValueError('expected stop >= start, not %r' % stop)
+
+
+def _default_backoff_count(start, stop, factor):
+    if factor == 1.0:
+        if start != stop:
+            raise ValueError('expected factor > 1.0 when count is None'
+                             ' and start != stop, not %r' % factor)
+        return 1
+    denom = start if start else min(stop, 1.0)
+    count = 1 + math.ceil(math.log(stop/denom, factor))
+    return count if start else count + 1
+
+
 def backoff_iter(start, stop, count=None, factor=2.0, jitter=False):
     """Generates a sequence of geometrically-increasing floats, suitable
     for usage with `exponential backoff`_. Starts with *start*,
@@ -681,24 +703,9 @@ def backoff_iter(start, stop, count=None, factor=2.0, jitter=False):
     start = float(start)
     stop = float(stop)
     factor = float(factor)
-    if start < 0.0:
-        raise ValueError('expected start >= 0, not %r' % start)
-    if factor < 1.0:
-        raise ValueError('expected factor >= 1.0, not %r' % factor)
-    if stop == 0.0:
-        raise ValueError('expected stop >= 0')
-    if stop < start:
-        raise ValueError('expected stop >= start, not %r' % stop)
+    _check_backoff_args(start, stop, factor)
     if count is None:
-        denom = start if start else min(stop, 1.0)
-        if factor == 1.0:
-            if start != stop:
-                raise ValueError('expected factor > 1.0 when count is None'
-                                 ' and start != stop, not %r' % factor)
-            count = 1
-        else:
-            count = 1 + math.ceil(math.log(stop/denom, factor))
-            count = count if start else count + 1
+        count = _default_backoff_count(start, stop, factor)
     if count != 'repeat' and count < 0:
         raise ValueError('count must be positive or "repeat", not %r' % count)
     if jitter:
@@ -710,7 +717,7 @@ def backoff_iter(start, stop, count=None, factor=2.0, jitter=False):
     while count == 'repeat' or i < count:
         if not jitter:
             cur_ret = cur
-        elif jitter:
+        else:
             cur_ret = cur - (cur * jitter * random.random())
         yield cur_ret
         i += 1
