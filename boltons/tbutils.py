@@ -771,80 +771,17 @@ class ParsedException:
                 tb_lines.pop()
             else:
                 break
-        if tb_lines and tb_lines[0].strip() == 'Traceback (most recent call last):':
-            start_line = 1
-            frame_re = _frame_re
-        elif len(tb_lines) > 1 and tb_lines[-2].lstrip().startswith('^'):
-            # This is to handle the slight formatting difference
-            # associated with SyntaxErrors, which also don't really
-            # have tracebacks
-            start_line = 0
-            frame_re = _se_frame_re
-        else:
-            raise ValueError('unrecognized traceback string format')
+        start_line, frame_re = cls._detect_tb_format(tb_lines)
 
         frames = []
         line_no = start_line
         while line_no < len(tb_lines):
-            frame_line = tb_lines[line_no].strip()
-            frame_match = frame_re.match(frame_line)
-            if frame_match:
-                frame_dict = frame_match.groupdict()
-                try:
-                    next_line = tb_lines[line_no + 1]
-                except IndexError:
-                    # We read what we could
-                    next_line = ''
-                next_line_stripped = next_line.strip()
-                if (
-                        frame_re.match(next_line_stripped) or
-                        # The exception message will not be indented
-                        # This check is to avoid overrunning on eval-like
-                        # tracebacks where the last frame doesn't have source
-                        # code in the traceback
-                        not next_line.startswith(' ')
-                ):
-                    frame_dict['source_line'] = ''
-                else:
-                    # rows of a source block are displayed two spaces
-                    # deeper than the File line, whatever the tb's indent
-                    frame_line_raw = tb_lines[line_no]
-                    src_indent = (len(frame_line_raw)
-                                  - len(frame_line_raw.lstrip()) + 2)
-                    src_no = line_no + 1
-                    frame_dict['source_line'] = next_line_stripped
-                    line_no += 1
-                    if (line_no + 1 < len(tb_lines)
-                            and _underline_re.match(tb_lines[line_no + 1])):
-                        # store anchors dedented by the source line's
-                        # indentation so columns stay aligned with the
-                        # stripped source_line, whatever the tb's indent
-                        indent = len(next_line) - len(next_line.lstrip())
-                        anchor = tb_lines[line_no + 1][indent:].rstrip()
-                        if anchor:
-                            frame_dict['source_line_anchor'] = anchor
-                        line_no += 1
-                    # Python 3.13+ shows every row of a multiline
-                    # expression, each optionally followed by an anchor
-                    src_prefix = ' ' * src_indent
-                    continuations = []
-                    while (next_line.startswith(src_prefix)
-                           and line_no + 1 < len(tb_lines)
-                           and tb_lines[line_no + 1].startswith(src_prefix)):
-                        line_no += 1
-                        continuations.append(
-                            tb_lines[line_no][src_indent:].rstrip())
-                    if continuations:
-                        # keep the block's relative indentation, in case
-                        # the first row is indented more than later rows
-                        frame_dict['source_line'] = (
-                            next_line[src_indent:].rstrip())
-                        if 'source_line_anchor' in frame_dict:
-                            frame_dict['source_line_anchor'] = (
-                                tb_lines[src_no + 1][src_indent:].rstrip())
-                        frame_dict['source_line_continuations'] = continuations
-            else:
+            frame_match = frame_re.match(tb_lines[line_no].strip())
+            if not frame_match:
                 break
+            frame_dict = frame_match.groupdict()
+            line_no = cls._parse_frame_source(tb_lines, line_no, frame_re,
+                                              frame_dict)
             line_no += 1
             frames.append(frame_dict)
 
@@ -855,6 +792,75 @@ class ParsedException:
             exc_type, exc_msg = '', ''
 
         return cls(exc_type, exc_msg, frames)
+
+    @staticmethod
+    def _detect_tb_format(tb_lines):
+        "Return (start_line, frame_re) for the traceback format, or raise."
+        if tb_lines and tb_lines[0].strip() == 'Traceback (most recent call last):':
+            return 1, _frame_re
+        if len(tb_lines) > 1 and tb_lines[-2].lstrip().startswith('^'):
+            # This is to handle the slight formatting difference
+            # associated with SyntaxErrors, which also don't really
+            # have tracebacks
+            return 0, _se_frame_re
+        raise ValueError('unrecognized traceback string format')
+
+    @staticmethod
+    def _parse_frame_source(tb_lines, line_no, frame_re, frame_dict):
+        """Fill *frame_dict* with source info following the File line at
+        *line_no*. Returns the index of the last line consumed."""
+        try:
+            next_line = tb_lines[line_no + 1]
+        except IndexError:
+            # We read what we could
+            next_line = ''
+        next_line_stripped = next_line.strip()
+        if (
+                frame_re.match(next_line_stripped) or
+                # The exception message will not be indented
+                # This check is to avoid overrunning on eval-like
+                # tracebacks where the last frame doesn't have source
+                # code in the traceback
+                not next_line.startswith(' ')
+        ):
+            frame_dict['source_line'] = ''
+            return line_no
+
+        # rows of a source block are displayed two spaces
+        # deeper than the File line, whatever the tb's indent
+        frame_line_raw = tb_lines[line_no]
+        src_indent = len(frame_line_raw) - len(frame_line_raw.lstrip()) + 2
+        src_no = line_no + 1
+        frame_dict['source_line'] = next_line_stripped
+        line_no += 1
+        if (line_no + 1 < len(tb_lines)
+                and _underline_re.match(tb_lines[line_no + 1])):
+            # store anchors dedented by the source line's
+            # indentation so columns stay aligned with the
+            # stripped source_line, whatever the tb's indent
+            indent = len(next_line) - len(next_line.lstrip())
+            anchor = tb_lines[line_no + 1][indent:].rstrip()
+            if anchor:
+                frame_dict['source_line_anchor'] = anchor
+            line_no += 1
+        # Python 3.13+ shows every row of a multiline
+        # expression, each optionally followed by an anchor
+        src_prefix = ' ' * src_indent
+        continuations = []
+        while (next_line.startswith(src_prefix)
+               and line_no + 1 < len(tb_lines)
+               and tb_lines[line_no + 1].startswith(src_prefix)):
+            line_no += 1
+            continuations.append(tb_lines[line_no][src_indent:].rstrip())
+        if continuations:
+            # keep the block's relative indentation, in case
+            # the first row is indented more than later rows
+            frame_dict['source_line'] = next_line[src_indent:].rstrip()
+            if 'source_line_anchor' in frame_dict:
+                frame_dict['source_line_anchor'] = (
+                    tb_lines[src_no + 1][src_indent:].rstrip())
+            frame_dict['source_line_continuations'] = continuations
+        return line_no
 
 
 ParsedTB = ParsedException  # legacy alias
