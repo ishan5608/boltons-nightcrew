@@ -878,22 +878,30 @@ def parse_host(host):
         return None, ''
     if ':' in host and '[' == host[0] and ']' == host[-1]:
         host = host[1:-1]
-        try:
-            inet_pton(socket.AF_INET6, host)
-        except OSError as se:
-            raise URLParseError(f'invalid IPv6 host: {host!r} ({se!r})')
-        except UnicodeEncodeError:
-            pass  # TODO: this can't be a real host right?
-        else:
-            family = socket.AF_INET6
-            return family, host
+        if _is_ipv6_host(host):
+            return socket.AF_INET6, host
+    return _ipv4_family(host), host
+
+
+def _is_ipv6_host(host):
+    """Return True if *host* is a valid IPv6 address, raising
+    URLParseError if it is invalid."""
+    try:
+        inet_pton(socket.AF_INET6, host)
+    except OSError as se:
+        raise URLParseError(f'invalid IPv6 host: {host!r} ({se!r})')
+    except UnicodeEncodeError:
+        return False  # TODO: this can't be a real host right?
+    return True
+
+
+def _ipv4_family(host):
+    """Return socket.AF_INET if *host* is an IPv4 address, else None."""
     try:
         inet_pton(socket.AF_INET, host)
     except (OSError, UnicodeEncodeError):
-        family = None  # not an IP
-    else:
-        family = socket.AF_INET
-    return family, host
+        return None  # not an IP
+    return socket.AF_INET
 
 
 def parse_url(url_text):
