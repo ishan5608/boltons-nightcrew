@@ -130,7 +130,7 @@ def to_unicode(obj):
 # regex from gruber via tornado
 # doesn't support ipv6
 # doesn't support mailto (netloc-less schemes)
-_FIND_ALL_URL_RE = re.compile(r"""\b((?:([\w-]+):(/{1,3})|www[.])(?:(?:(?:[^\s&()<>]|&amp;|&quot;)*(?:[^!"#$%'()*+,.:;<=>?@\[\]^`{|}~\s]))|(?:\((?:[^\s&()]|&amp;|&quot;)*\)))+)""")
+_FIND_ALL_URL_RE = re.compile(r"""\b((?:([\w-]+):(/{1,3})|www[.])(?:(?:[^\s&()<>]|&amp;|&quot;)*[^!"#$%'()*+,.:;<=>?@\[\]^`{|}~\s]|\((?:[^\s&()]|&amp;|&quot;)*\))+)""")
 
 
 def _url_from_match(url_text, default_scheme, schemes):
