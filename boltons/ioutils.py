@@ -230,8 +230,7 @@ class SpooledIOBase(IOBase):
         return self
 
     def __enter__(self):
-        self._checkClosed()
-        return self
+        return self.__iter__()
 
     def __exit__(self, *args):
         self._file.close()
