@@ -678,3 +678,84 @@ def test_frozendict_api():
 
     import copy
     assert copy.copy(fd) is fd
+
+
+def _exercise_omd(omd_type):
+    omd = omd_type()
+    for k, v in [('a', 1), ('b', 2), ('a', 3), ('c', 4), ('b', 5), ('a', 6)]:
+        omd.add(k, v)
+    snapshots = [omd.items(multi=True), omd.keys(), list(reversed(omd))]
+    assert omd.poplast() == 6
+    assert omd.poplast('b') == 5
+    snapshots.append(omd.items(multi=True))
+    del omd['a']
+    omd.add('d', 7)
+    omd['c'] = 8
+    snapshots.extend([omd.items(multi=True), omd.keys(), list(reversed(omd))])
+    return snapshots
+
+
+def test_fast_iter_omd_matches_omd():
+    from boltons.dictutils import FastIterOrderedMultiDict
+    assert _exercise_omd(FastIterOrderedMultiDict) == _exercise_omd(OMD)
+
+
+def test_omd_misc_api():
+    with pytest.raises(TypeError):
+        OMD([], [])
+    omd = OMD([('a', 1), ('a', 2), ('b', 3)])
+    assert omd.getlist('z', 'dflt') == 'dflt'
+    assert OMD.fromkeys('ab', 0) == OMD([('a', 0), ('b', 0)])
+    omd.update({'b': 4}, c=5)
+    omd.update(omd)
+    assert omd.items(multi=True) == [('a', 1), ('a', 2), ('b', 4), ('c', 5)]
+    assert omd.pop('z', None) is None
+    assert omd.poplast('z', 'dflt') == 'dflt'
+    with pytest.raises(KeyError):
+        omd.poplast('z')
+    assert OMD().poplast(default='dflt') == 'dflt'
+    with pytest.raises(KeyError):
+        OMD().poplast()
+    assert omd.counts() == OMD([('a', 2), ('b', 1), ('c', 1)])
+    assert list(omd.viewkeys()) == ['a', 'b', 'c']
+    assert list(omd.viewvalues()) == [2, 4, 5]
+    assert list(omd.viewitems()) == [('a', 2), ('b', 4), ('c', 5)]
+
+
+def test_omd_sortedvalues():
+    omd = OMD([('a', 3), ('b', 1), ('a', 1), ('a', 2)])
+    ret = omd.sortedvalues(reverse=True)
+    assert ret.items(multi=True) == [('a', 3), ('b', 1), ('a', 2), ('a', 1)]
+
+
+def test_omd_ne():
+    omd = OMD([('a', 1)])
+    assert omd != 1
+    assert omd != OMD()
+    assert omd != OMD([('a', 2)])
+    assert omd != ['a']
+    assert omd != {'b': 1}
+
+
+def test_one_to_one_pop_and_repr():
+    oto = OneToOne({'a': 1})
+    assert repr(oto) == "OneToOne({'a': 1})"
+    assert oto.pop('z', None) is None
+    with pytest.raises(KeyError):
+        oto.pop('z')
+    assert oto.pop('a') == 1
+    assert not oto.inv
+
+
+def test_many_to_many_misc():
+    m2m = ManyToMany([('a', 1), ('a', 2)])
+    m2m['a'] = [2, 3]
+    assert m2m['a'] == frozenset([2, 3])
+    assert 1 not in m2m.inv
+    assert m2m.get('z') == frozenset()
+    other = ManyToMany([('a', 4), ('b', 2)])
+    m2m.update(other)
+    assert m2m['a'] == frozenset([2, 3, 4])
+    assert m2m.inv[2] == frozenset(['a', 'b'])
+    m2m.replace('z', 'y')
+    assert sorted(m2m.keys()) == sorted(m2m) == ['a', 'b']
