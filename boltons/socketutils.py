@@ -331,25 +331,11 @@ class BufferedSocket:
                 while 1:
                     offset = recvd.find(delimiter, find_offset_start, maxsize)
                     if offset != -1:  # str.find returns -1 when no match found
-                        if with_delimiter:  # include delimiter in return
-                            offset += len_delimiter
-                            rbuf_offset = offset
-                        else:
-                            rbuf_offset = offset + len_delimiter
                         break
                     elif len(recvd) > maxsize:
                         raise MessageTooLong(maxsize, delimiter)  # see rbuf
-                    if timeout:
-                        cur_timeout = timeout - (time.time() - start)
-                        if cur_timeout <= 0.0:
-                            raise socket.timeout()
-                        sock.settimeout(cur_timeout)
-                    nxt = sock.recv(self._recvsize)
-                    if not nxt:
-                        args = (len(recvd), delimiter)
-                        msg = ('connection closed after reading %s bytes'
-                               ' without finding symbol: %r' % args)
-                        raise ConnectionClosed(msg)  # check the recv buffer
+                    nxt = self._recv_until_chunk(timeout, start,
+                                                 len(recvd), delimiter)
                     recvd.extend(nxt)
                     find_offset_start = -len(nxt) - len_delimiter + 1
             except socket.timeout:
@@ -360,8 +346,30 @@ class BufferedSocket:
             except Exception:
                 self.rbuf = bytes(recvd)
                 raise
+            rbuf_offset = offset + len_delimiter
+            if with_delimiter:  # include delimiter in return
+                offset = rbuf_offset
             val, self.rbuf = bytes(recvd[:offset]), bytes(recvd[rbuf_offset:])
         return val
+
+    def _recv_until_chunk(self, timeout, start, len_recvd, delimiter):
+        """Receive the next chunk for :meth:`recv_until`, applying the
+        remaining *timeout* and raising :exc:`ConnectionClosed` if the
+        peer closed the connection.
+        """
+        sock = self.sock
+        if timeout:
+            cur_timeout = timeout - (time.time() - start)
+            if cur_timeout <= 0.0:
+                raise socket.timeout()
+            sock.settimeout(cur_timeout)
+        nxt = sock.recv(self._recvsize)
+        if not nxt:
+            args = (len_recvd, delimiter)
+            msg = ('connection closed after reading %s bytes'
+                   ' without finding symbol: %r' % args)
+            raise ConnectionClosed(msg)  # check the recv buffer
+        return nxt
 
     def recv_size(self, size, timeout=_UNSET):
         """Read off of the internal buffer, then off the socket, until
