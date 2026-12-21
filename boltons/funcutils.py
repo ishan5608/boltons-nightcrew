@@ -1021,11 +1021,8 @@ class FunctionBuilder:
 
         filename = ('<%s-%d>'
                     % (self.filename, next(self._compile_count),))
-        try:
-            code = compile(src, filename, 'single')
-            exec(code, execdict)
-        except Exception:
-            raise
+        code = compile(src, filename, 'single')
+        exec(code, execdict)
         return execdict
 
 
