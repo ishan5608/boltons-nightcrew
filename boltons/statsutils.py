@@ -745,12 +745,11 @@ class Stats:
         <https://www.paypal-engineering.com/2016/04/11/statistics-for-software/>`_.
 
         """
-        if format is None:
-            format = 'dict'
-        elif format not in ('dict', 'list', 'text'):
+        fmt = 'dict' if format is None else format
+        if fmt not in ('dict', 'list', 'text'):
             raise ValueError('invalid format for describe,'
                              ' expected one of "dict"/"list"/"text", not %r'
-                             % format)
+                             % fmt)
         quantiles = quantiles or [0.25, 0.5, 0.75]
         q_items = []
         for q in quantiles:
@@ -765,11 +764,11 @@ class Stats:
 
         items.extend(q_items)
         items.append(('max', self.max))
-        if format == 'dict':
+        if fmt == 'dict':
             ret = dict(items)
-        elif format == 'list':
+        elif fmt == 'list':
             ret = items
-        elif format == 'text':
+        elif fmt == 'text':
             ret = '\n'.join(['{}{}'.format((label + ':').ljust(10), val)
                              for label, val in items])
         return ret
