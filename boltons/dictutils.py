@@ -301,7 +301,6 @@ class OrderedMultiDict(dict):
             self._update_from_pairs(other)
         for k in F:
             self[k] = F[k]
-        return
 
     def _update_from_omd(self, other):
         for k in other:
