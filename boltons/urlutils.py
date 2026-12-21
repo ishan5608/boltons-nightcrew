@@ -1230,11 +1230,11 @@ class OrderedMultiDict(dict):
             self[k] = F[k]
         return
 
-    def _update_from_omd(self, E):
-        for k in E:
+    def _update_from_omd(self, e):
+        for k in e:
             if k in self:
                 del self[k]
-        for k, v in E.iteritems(multi=True):
+        for k, v in e.iteritems(multi=True):
             self.add(k, v)
 
     def _update_from_pairs(self, pairs):
