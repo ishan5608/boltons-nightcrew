@@ -246,3 +246,41 @@ def test_parsed_exception_edge_cases():
     assert syn_parsed.exc_msg == 'invalid syntax'
     assert syn_parsed.frames[0]['filepath'] == 'x.py'
     assert syn_parsed.frames[0]['source_line'] == 'x = = 1'
+
+
+def test_deferred_line_keyerror(monkeypatch):
+    def _raise_keyerror(*a, **kw):
+        raise KeyError('missing')
+
+    monkeypatch.setattr('linecache.getline', _raise_keyerror)
+    dl = _DeferredLine(__file__, 1)
+    assert str(dl) == ''
+    assert len(dl) == 0
+
+
+def test_parsed_exception_frame_is_last_line():
+    parsed = ParsedException.from_string(
+        'Traceback (most recent call last):\n'
+        '  File "a.py", line 7, in f')
+    assert parsed.frames == [{'filepath': 'a.py', 'lineno': '7',
+                              'funcname': 'f', 'source_line': ''}]
+    assert parsed.exc_type == ''
+    assert parsed.exc_msg == ''
+    assert parsed.to_string() == (
+        'Traceback (most recent call last):\n'
+        '  File "a.py", line 7, in f\n')
+
+
+def test_parsed_exception_to_string_round_trip():
+    tb_text = ('Traceback (most recent call last):\n'
+               '  File "a.py", line 2, in f\n'
+               '    return g(x)\n'
+               '           ^^^^\n'
+               '  File "b.py", line 5, in g\n'
+               '    raise ValueError\n'
+               'ValueError')
+    parsed = ParsedException.from_string(tb_text)
+    assert parsed.frames[0]['source_line_anchor'] == '       ^^^^'
+    assert parsed.exc_msg == ''
+    assert parsed.to_string() == tb_text
+    assert repr(parsed).startswith("ParsedException('ValueError', ''")
