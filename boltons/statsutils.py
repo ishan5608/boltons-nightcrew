@@ -229,7 +229,6 @@ class Stats:
             delattr(self, attr_name)
         self._sorted_data = None
         self._is_sorted = False
-        return
 
     def _calc_count(self):
         """The number of items in this Stats object. Returns the same as
