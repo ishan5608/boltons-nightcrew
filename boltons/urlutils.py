@@ -1215,30 +1215,30 @@ class OrderedMultiDict(dict):
         """
         return cls([(k, default) for k in keys])
 
-    def update(self, E, **F):
+    def update(self, other, **F):
         """Add items from a dictionary or iterable (and/or keyword arguments),
         overwriting values under an existing key. See
         :meth:`dict.update` for more details.
         """
-        # E and F are throwback names to the dict() __doc__
-        if E is self:
+        # F is a throwback name to the dict() __doc__
+        if other is self:
             return
-        if isinstance(E, OrderedMultiDict):
-            self._update_from_omd(E)
-        elif callable(getattr(E, 'keys', None)):
-            for k in E.keys():
-                self[k] = E[k]
+        if isinstance(other, OrderedMultiDict):
+            self._update_from_omd(other)
+        elif callable(getattr(other, 'keys', None)):
+            for k in other.keys():
+                self[k] = other[k]
         else:
-            self._update_from_pairs(E)
+            self._update_from_pairs(other)
         for k in F:
             self[k] = F[k]
         return
 
-    def _update_from_omd(self, E):
-        for k in E:
+    def _update_from_omd(self, other):
+        for k in other:
             if k in self:
                 del self[k]
-        for k, v in E.iteritems(multi=True):
+        for k, v in other.iteritems(multi=True):
             self.add(k, v)
 
     def _update_from_pairs(self, pairs):
@@ -1250,20 +1250,20 @@ class OrderedMultiDict(dict):
                 seen.add(k)
             self.add(k, v)
 
-    def update_extend(self, E, **F):
+    def update_extend(self, other, **F):
         """Add items from a dictionary, iterable, and/or keyword
         arguments without overwriting existing items present in the
         dictionary. Like :meth:`update`, but adds to existing keys
         instead of overwriting them.
         """
-        if E is self:
-            iterator = iter(E.items(multi=True))
-        elif isinstance(E, OrderedMultiDict):
-            iterator = E.iteritems(multi=True)
-        elif hasattr(E, 'keys'):
-            iterator = ((k, E[k]) for k in E.keys())
+        if other is self:
+            iterator = iter(other.items(multi=True))
+        elif isinstance(other, OrderedMultiDict):
+            iterator = other.iteritems(multi=True)
+        elif hasattr(other, 'keys'):
+            iterator = ((k, other[k]) for k in other.keys())
         else:
-            iterator = E
+            iterator = other
 
         self_add = self.add
         for k, v in iterator:
