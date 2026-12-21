@@ -301,7 +301,6 @@ class Table:
             rem = width - len(d)
             if rem > 0:
                 d.extend(filler * rem)
-        return
 
     @classmethod
     def from_dict(cls, data, headers=_MISSING, max_depth=1, metadata=None):
