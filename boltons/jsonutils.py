@@ -124,8 +124,7 @@ def _reverse_raw_lines(file_obj, blocksize, empty):
             continue
         if buff[-1:] == newline:
             yield empty
-        for line in reversed(lines[1:] if cur_pos else lines):
-            yield line
+        yield from reversed(lines[1:] if cur_pos else lines)
         buff = lines[0] if cur_pos else empty
     if buff:
         yield buff
