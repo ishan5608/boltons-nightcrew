@@ -780,16 +780,34 @@ def bucketize(src, key=bool, value_transform=None, key_filter=None):
     """
     if not is_iterable(src):
         raise TypeError('expected an iterable')
-    elif isinstance(key, list):
-        try:
-            src_len = len(src)
-        except TypeError:
-            src = list(itertools.islice(src, len(key) + 1))
-            src_len = len(src)
-        if len(key) != src_len:
-            raise ValueError("key and src have to be the same length")
-        src = zip(key, src)
+    if isinstance(key, list):
+        src = _bucketize_zip_keys(src, key)
 
+    key_func = _bucketize_key_func(key)
+    value_transform = _bucketize_value_transform(key, value_transform)
+
+    ret = {}
+    for val in src:
+        key_of_val = key_func(val)
+        if key_filter is None or key_filter(key_of_val):
+            ret.setdefault(key_of_val, []).append(value_transform(val))
+    return ret
+
+
+def _bucketize_zip_keys(src, key):
+    """Pair each item of *src* with its bucket from the *key* list."""
+    try:
+        src_len = len(src)
+    except TypeError:
+        src = list(itertools.islice(src, len(key) + 1))
+        src_len = len(src)
+    if len(key) != src_len:
+        raise ValueError("key and src have to be the same length")
+    return zip(key, src)
+
+
+def _bucketize_key_func(key):
+    """Resolve the *key* argument of :func:`bucketize` to a callable."""
     if isinstance(key, str):
         def key_func(x): return getattr(x, key, x)
     elif callable(key):
@@ -798,7 +816,11 @@ def bucketize(src, key=bool, value_transform=None, key_filter=None):
         def key_func(x): return x[0]
     else:
         raise TypeError('expected key to be callable or a string or a list')
+    return key_func
 
+
+def _bucketize_value_transform(key, value_transform):
+    """Resolve the *value_transform* argument of :func:`bucketize`."""
     if value_transform is None:
         def value_transform(x): return x
     if not callable(value_transform):
@@ -806,13 +828,7 @@ def bucketize(src, key=bool, value_transform=None, key_filter=None):
     if isinstance(key, list):
         f = value_transform
         def value_transform(x): return f(x[1])
-
-    ret = {}
-    for val in src:
-        key_of_val = key_func(val)
-        if key_filter is None or key_filter(key_of_val):
-            ret.setdefault(key_of_val, []).append(value_transform(val))
-    return ret
+    return value_transform
 
 
 def partition(src, key=bool, *keys):
