@@ -554,5 +554,56 @@ def test_unicodey():
     fully_quoted = 'http://xn--9ca.com/%C3%A9?%C3%A1=%C3%AD#%C3%BA'
     assert url.to_text(full_quote=True) == fully_quoted
 
+def _load_fallback_omd(monkeypatch):
+    # urlutils ships its own OrderedMultiDict, used only when
+    # dictutils cannot be imported; load a copy with dictutils blocked.
+    import importlib.util
+    import sys
+
+    monkeypatch.setitem(sys.modules, 'boltons.dictutils', None)
+    name = 'boltons._urlutils_fallback_omd'
+    spec = importlib.util.spec_from_file_location(name, urlutils.__file__)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    assert module.OrderedMultiDict.__module__ == name
+    return module
+
+
+def test_iter_pairs():
+    assert list(urlutils._iter_pairs({'a': 1})) == [('a', 1)]
+    pairs = [('a', 1), ('a', 2)]
+    assert urlutils._iter_pairs(pairs) is pairs
+
+
+def test_fallback_omd_update(monkeypatch):
+    omd_type = _load_fallback_omd(monkeypatch).OrderedMultiDict
+    omd = omd_type([('a', 1), ('a', 2), ('b', 3)])
+    omd.update(omd)
+    assert omd.items(multi=True) == [('a', 1), ('a', 2), ('b', 3)]
+
+    omd.update(omd_type([('a', 4), ('a', 5)]))
+    assert omd.items(multi=True) == [('b', 3), ('a', 4), ('a', 5)]
+
+    omd.update({'b': 6}, c=7)
+    assert omd.items(multi=True) == [('a', 4), ('a', 5), ('b', 6), ('c', 7)]
+
+    omd.update([('a', 8), ('a', 9)])
+    assert omd.getlist('a') == [8, 9]
+
+
+def test_fallback_omd_update_extend(monkeypatch):
+    omd_type = _load_fallback_omd(monkeypatch).OrderedMultiDict
+    omd = omd_type([('a', 1)])
+    omd.update_extend(omd)
+    assert omd.getlist('a') == [1, 1]
+
+    omd.update_extend(omd_type([('b', 2)]))
+    omd.update_extend({'c': 3})
+    omd.update_extend([('a', 4)])
+    assert omd.items(multi=True) == [('a', 1), ('a', 1), ('b', 2),
+                                     ('c', 3), ('a', 4)]
+
+
 def test_str_repr():
     assert str(URL("http://googlewebsite.com/e-shops.aspx")) == "http://googlewebsite.com/e-shops.aspx"

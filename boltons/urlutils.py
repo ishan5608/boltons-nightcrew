@@ -1012,6 +1012,17 @@ def parse_qsl(qs, keep_blank_values=True, encoding=DEFAULT_ENCODING):
 from collections.abc import KeysView, ValuesView, ItemsView
 from itertools import zip_longest
 
+
+def _iter_pairs(other):
+    """Return an iterable of (key, value) pairs from *other*, which may be
+    a mapping (anything with a callable ``keys()``) or an iterable of
+    pairs.
+    """
+    if callable(getattr(other, 'keys', None)):
+        return ((k, other[k]) for k in other.keys())
+    return other
+
+
 try:
     from .typeutils import make_sentinel
     _MISSING = make_sentinel(var_name='_MISSING')
@@ -1225,11 +1236,8 @@ class OrderedMultiDict(dict):
             return
         if isinstance(other, OrderedMultiDict):
             self._update_from_omd(other)
-        elif callable(getattr(other, 'keys', None)):
-            for k in other.keys():
-                self[k] = other[k]
         else:
-            self._update_from_pairs(other)
+            self._update_from_pairs(_iter_pairs(other))
         for k in F:
             self[k] = F[k]
         return
@@ -1260,10 +1268,8 @@ class OrderedMultiDict(dict):
             iterator = iter(other.items(multi=True))
         elif isinstance(other, OrderedMultiDict):
             iterator = other.iteritems(multi=True)
-        elif hasattr(other, 'keys'):
-            iterator = ((k, other[k]) for k in other.keys())
         else:
-            iterator = other
+            iterator = _iter_pairs(other)
 
         self_add = self.add
         for k, v in iterator:
