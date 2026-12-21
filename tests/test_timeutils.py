@@ -1,9 +1,13 @@
+import time
 from datetime import timedelta, date, datetime, timezone, tzinfo
 
 import pytest
 
 from boltons.timeutils import (daterange, isoparse, Eastern, dt_to_timestamp,
-                               parse_timedelta)
+                               parse_timedelta, relative_time,
+                               decimal_relative_time, strpdate,
+                               ConstantTZInfo, UTC, LocalTZ, Central,
+                               Mountain, Pacific)
 
 
 def test_daterange_years():
@@ -190,3 +194,100 @@ def test_us_timezone_fromutc_sets_fold():
     assert second.replace(tzinfo=None) == datetime(2011, 11, 6, 1, 30)
     assert second.fold == 1
     assert second.tzname() == 'EST'
+
+
+def test_dt_to_timestamp_aware():
+    dt = datetime(1970, 1, 2, tzinfo=timezone.utc)
+    assert dt_to_timestamp(dt) == 86400
+
+
+def test_parse_timedelta_units_and_errors():
+    assert parse_timedelta('1d 2h 3m 4s') == timedelta(
+        days=1, hours=2, minutes=3, seconds=4)
+    assert parse_timedelta('-2 weeks') == timedelta(weeks=-2)
+    with pytest.raises(ValueError, match='invalid time unit'):
+        parse_timedelta('3 years')
+    with pytest.raises(ValueError, match='invalid time value'):
+        parse_timedelta('- 5s')
+
+
+def test_relative_time_future_and_units():
+    now = datetime(2020, 1, 1)
+    assert relative_time(now + timedelta(hours=1), now) == '1 hour from now'
+    assert relative_time(now - timedelta(minutes=5), now) == '5 minutes ago'
+    assert decimal_relative_time(now - timedelta(days=3), now,
+                                 cardinalize=False) == (3.0, 'day')
+
+
+def test_strpdate():
+    assert strpdate('2016-02-14 10:30', '%Y-%m-%d %H:%M') == date(2016, 2, 14)
+    with pytest.raises(ValueError):
+        strpdate('2016-02-30', '%Y-%m-%d')
+
+
+def test_daterange_bad_args():
+    start = date(2020, 1, 1)
+    with pytest.raises(TypeError):
+        next(daterange('2020-01-01', None))
+    with pytest.raises(TypeError):
+        next(daterange(start, '2020-02-01'))
+    with pytest.raises(ValueError):
+        next(daterange(start, None, step=1.5))
+
+
+def test_daterange_step_stalls_midway():
+    # Jan 30 -> Jan 31 advances, but Jan 31 + 1 month (clamped to Feb 29)
+    # - 29 days lands back on Jan 31
+    dates = daterange(date(2020, 1, 30), None, step=(0, 1, -29))
+    assert next(dates) == date(2020, 1, 30)
+    assert next(dates) == date(2020, 1, 31)
+    with pytest.raises(ValueError):
+        next(dates)
+
+
+def test_constant_tzinfo():
+    tz = ConstantTZInfo('IST', timedelta(hours=5, minutes=30))
+    dt = datetime(2020, 1, 1, tzinfo=tz)
+    assert tz.utcoffset_hours == 5.5
+    assert dt.tzname() == 'IST'
+    assert dt.dst() == timedelta(0)
+    assert repr(tz) == ("ConstantTZInfo(name='IST', "
+                        "offset=datetime.timedelta(seconds=19800))")
+    assert UTC.utcoffset(None) == timedelta(0)
+
+
+def test_local_tzinfo_consistent():
+    dt = datetime(2020, 7, 1, 12, tzinfo=LocalTZ)
+    assert dt.utcoffset() - dt.dst() == LocalTZ._std_offset
+    assert dt.tzname() in time.tzname
+    assert repr(LocalTZ) == 'LocalTZInfo()'
+
+
+def test_us_timezone_rule_eras():
+    assert repr(Eastern) == 'Eastern'
+    assert Eastern.dst(None) == timedelta(0)
+    assert Eastern.dst(datetime(2020, 7, 1)) == timedelta(0)
+    # mid-summer daylight time, under the 1987-2006 and 2007+ rules
+    assert datetime(2000, 7, 1, tzinfo=Pacific).tzname() == 'PDT'
+    assert datetime(2020, 7, 1, tzinfo=Central).utcoffset() == timedelta(
+        hours=-5)
+    # no DST before 1967
+    assert datetime(1950, 7, 1, tzinfo=Mountain).tzname() == 'MST'
+    assert datetime(1975, 7, 1, tzinfo=Mountain).tzname() == 'MDT'
+    assert datetime(2020, 12, 1, tzinfo=Mountain).tzname() == 'MST'
+    # spring-forward gap: fold picks the side
+    gap = datetime(2011, 3, 13, 2, 30, tzinfo=Eastern)
+    assert gap.tzname() == 'EST'
+    assert gap.replace(fold=1).tzname() == 'EDT'
+
+
+def test_us_timezone_fromutc():
+    with pytest.raises(ValueError):
+        Eastern.fromutc(datetime(2020, 1, 1, tzinfo=Pacific))
+    old = datetime(1950, 7, 1, 12, tzinfo=timezone.utc).astimezone(Eastern)
+    assert old.replace(tzinfo=None) == datetime(1950, 7, 1, 7)
+    winter = datetime(2020, 1, 1, 12, tzinfo=timezone.utc).astimezone(Eastern)
+    assert winter.replace(tzinfo=None) == datetime(2020, 1, 1, 7)
+    # first UTC hour of the spring-forward transition stays standard time
+    gap = datetime(2011, 3, 13, 7, 30, tzinfo=timezone.utc).astimezone(Eastern)
+    assert gap.replace(tzinfo=None) == datetime(2011, 3, 13, 3, 30)
