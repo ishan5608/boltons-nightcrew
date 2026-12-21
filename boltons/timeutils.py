@@ -340,6 +340,45 @@ def strpdate(string, format):
     return whence.date()
 
 
+def _normalize_daterange_step(step):
+    """Convert a :func:`daterange` *step* into a ``(month_step,
+    day_step)`` pair, where *month_step* is an :class:`int` number of
+    months and *day_step* is a :class:`~datetime.timedelta`.
+    """
+    try:
+        y_step, m_step, d_step = step
+    except TypeError:
+        y_step, m_step, d_step = 0, 0, step
+    else:
+        y_step, m_step = int(y_step), int(m_step)
+    if isinstance(d_step, int):
+        d_step = timedelta(days=int(d_step))
+    elif not isinstance(d_step, timedelta):
+        raise ValueError('step expected int, timedelta, or tuple'
+                         ' (year, month, day), not: %r' % step)
+    return m_step + y_step * 12, d_step
+
+
+def _advance_date(cur, m_step, d_step):
+    """Advance *cur* by *m_step* months (clamping the day to the end of
+    the month), then by the timedelta *d_step*."""
+    if m_step:
+        m_y_step, cur_month = divmod((cur.month - 1) + m_step, 12)
+        year, month = cur.year + m_y_step, cur_month + 1
+        day = min(cur.day, calendar.monthrange(year, month)[1])
+        cur = cur.replace(year=year, month=month, day=day)
+    return cur + d_step
+
+
+def _daterange_finished_check(start, stop, inclusive):
+    """Return a ``finished(now, stop)`` predicate for :func:`daterange`."""
+    if stop is None:
+        return lambda now, stop: False
+    if start <= stop:
+        return operator.gt if inclusive else operator.ge
+    return operator.lt if inclusive else operator.le
+
+
 def daterange(start, stop, step=1, inclusive=False):
     """In the spirit of :func:`range` and :func:`xrange`, the `daterange`
     generator that yields a sequence of :class:`~datetime.date`
@@ -398,36 +437,12 @@ def daterange(start, stop, step=1, inclusive=False):
         raise TypeError("start expected datetime.date instance")
     if stop and not isinstance(stop, date):
         raise TypeError("stop expected datetime.date instance or None")
-    try:
-        y_step, m_step, d_step = step
-    except TypeError:
-        y_step, m_step, d_step = 0, 0, step
-    else:
-        y_step, m_step = int(y_step), int(m_step)
-    if isinstance(d_step, int):
-        d_step = timedelta(days=int(d_step))
-    elif isinstance(d_step, timedelta):
-        pass
-    else:
-        raise ValueError('step expected int, timedelta, or tuple'
-                         ' (year, month, day), not: %r' % step)
-    
-    m_step += y_step * 12
+    m_step, d_step = _normalize_daterange_step(step)
 
     def _advance(cur):
-        if m_step:
-            m_y_step, cur_month = divmod((cur.month - 1) + m_step, 12)
-            year, month = cur.year + m_y_step, cur_month + 1
-            day = min(cur.day, calendar.monthrange(year, month)[1])
-            cur = cur.replace(year=year, month=month, day=day)
-        return cur + d_step
+        return _advance_date(cur, m_step, d_step)
 
-    if stop is None:
-        finished = lambda now, stop: False
-    elif start <= stop:
-        finished = operator.gt if inclusive else operator.ge
-    else:
-        finished = operator.lt if inclusive else operator.le
+    finished = _daterange_finished_check(start, stop, inclusive)
     now = start
 
     # guard against steps that cannot make progress: a stationary step
