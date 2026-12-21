@@ -1,4 +1,26 @@
-from boltons.tableutils import Table
+from collections import namedtuple
+
+import pytest
+
+from boltons.tableutils import Table, to_text
+
+
+class _BadStr:
+    def __str__(self):
+        raise ValueError('no str')
+
+
+class _BadStrRepr(_BadStr):
+    def __repr__(self):
+        raise ValueError('no repr')
+
+
+class _BadAttr:
+    good = 1
+
+    @property
+    def bad(self):
+        raise AttributeError('bad')
 
 
 def test_table_lists():
@@ -113,3 +135,64 @@ def test_to_html_bottom_metadata_after_table():
     assert main_close < html.index('<br />') < html.index('<th>k</th>')
     assert html.endswith('</table>')
     assert html.count('<table>') == html.count('</table>') == 2
+
+
+def test_to_text_fallbacks_and_maxlen():
+    assert to_text(_BadStr()).startswith('<')
+    assert 'object at' in to_text(_BadStrRepr())
+    assert to_text('abcdefgh', maxlen=5) == 'ab...'
+
+
+def test_object_input_skips_raising_attrs():
+    t = Table.from_object(_BadAttr())
+    assert 'good' in t.headers
+    assert 'bad' not in t.headers
+    t = Table.from_object(_BadAttr(), headers=['good', 'bad'])
+    assert t[0] == [1, None]
+    t = Table.from_object([_BadAttr(), _BadAttr()], headers=['good'])
+    assert t[1] == [1]
+
+
+def test_from_data_input_types():
+    Point = namedtuple('Point', 'x y')
+    t = Table.from_data([Point(1, 2), Point(3, 4)])
+    assert t.headers == ['x', 'y']
+    assert t[1] == [3, 4]
+    assert Table.from_data(Point(5, 6))[0] == [5, 6]
+
+    t = Table.from_data([(1, 2), (3, 4)])
+    assert t.headers == []
+    assert t[0] == [1, 2]
+    assert Table.from_data((7, 8))[0] == [7, 8]
+
+    t = Table.from_list([[1, 2]], headers=['a', 'b'])
+    assert t[0] == [1, 2]
+    assert Table.from_data([1, 2])[0] == [1, 2]
+
+
+def test_from_data_degenerate():
+    assert len(Table.from_data([1], max_depth=0)) == 0
+    assert len(Table.from_data([], headers=['a'])) == 0
+    t = Table.from_data(5, headers=None)
+    assert t[0] == [5]
+    assert repr(t) == 'Table([[5]])'
+
+
+def test_nested_to_html():
+    t = Table.from_data([{'a': {'x': 1}, 'b': 2}], max_depth=2)
+    assert isinstance(t[0][0], Table)
+    for orientation in ('horizontal', 'vertical'):
+        html = t.to_html(orientation=orientation, max_depth=2)
+        assert html.count('<table>') == 2
+        assert '<td>2</td>' in html
+
+
+def test_to_html_top_metadata_before_table():
+    t = Table([[1, 2]], headers=['a', 'b'], metadata={'k': 'v'})
+    html = t.to_html(with_metadata=True)
+    assert html.index('<th>k</th>') < html.index('<br />') < html.index('<th>a</th>')
+
+
+def test_to_html_bad_orientation():
+    with pytest.raises(ValueError):
+        Table([[1]]).to_html(orientation='diagonal')
