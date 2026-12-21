@@ -408,13 +408,13 @@ class Table:
 
     @classmethod
     def _nest_entries(cls, entries, new_max_depth):
-        for i, entry in enumerate(entries):
+        for entry in entries:
             for j, cell in enumerate(entry):
                 if type(cell) in _DNR:
                     # optimization to avoid function overhead
                     continue
                 try:
-                    entries[i][j] = cls.from_data(cell,
+                    entry[j] = cls.from_data(cell,
                                                   max_depth=new_max_depth)
                 except UnsupportedData:
                     continue
