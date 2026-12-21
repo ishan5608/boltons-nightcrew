@@ -58,6 +58,8 @@ except ImportError:
     _REMAP_EXIT = object()
     _UNSET = object()
 
+_MSG_EXPECTED_ITERABLE = 'expected an iterable'
+
 
 def is_iterable(obj):
     """Similar in nature to :func:`callable`, ``is_iterable`` returns
@@ -154,7 +156,7 @@ def split_iter(src, sep=None, maxsplit=None):
 
     """
     if not is_iterable(src):
-        raise TypeError('expected an iterable')
+        raise TypeError(_MSG_EXPECTED_ITERABLE)
 
     maxsplit = _normalize_maxsplit(maxsplit)
     if maxsplit == 0:
@@ -349,7 +351,7 @@ def chunked_iter(src, size, **kw):
     """
     # TODO: add count kwarg?
     if not is_iterable(src):
-        raise TypeError('expected an iterable')
+        raise TypeError(_MSG_EXPECTED_ITERABLE)
     size = _validate_positive_int(size, 'chunk size')
     do_fill = True
     try:
@@ -796,7 +798,7 @@ def bucketize(src, key=bool, value_transform=None, key_filter=None):
 
     """
     if not is_iterable(src):
-        raise TypeError('expected an iterable')
+        raise TypeError(_MSG_EXPECTED_ITERABLE)
     if isinstance(key, list):
         src = _bucketize_zip_keys(src, key)
 
@@ -881,7 +883,7 @@ def partition(src, key=bool, *keys):
     ([1], [-1], [0])
     """
     if not is_iterable(src):
-        raise TypeError('expected an iterable')
+        raise TypeError(_MSG_EXPECTED_ITERABLE)
 
     def _make_key_func(k):
         if isinstance(k, str):
