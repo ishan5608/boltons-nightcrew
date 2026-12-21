@@ -66,7 +66,6 @@ def mkdir_p(path):
         if exc.errno == errno.EEXIST and os.path.isdir(path):
             return
         raise
-    return
 
 
 class FilePerms:
@@ -244,7 +243,6 @@ else:
             # flags read successfully, modify
             flags |= fcntl.FD_CLOEXEC
             fcntl.fcntl(fd, fcntl.F_SETFD, flags)
-        return
 
 
 def atomic_save(dest_path, **kwargs):
@@ -298,7 +296,6 @@ if os.name == 'nt':
                            None, 0, None, None)
         if not res:
             raise OSError(f'failed to replace {dst!r} with {src!r}')
-        return
 
     def atomic_rename(src, dst, overwrite=False):
         "Rename *src* to *dst*, replacing *dst* if *overwrite is True"
@@ -306,7 +303,6 @@ if os.name == 'nt':
             replace(src, dst)
         else:
             os.rename(src, dst)
-        return
 else:
     # wrapper func for cross compat + docs
     def replace(src, dst):
@@ -320,7 +316,6 @@ else:
         else:
             os.link(src, dst)
             os.unlink(src)
-        return
 
 
 _atomic_rename = atomic_rename  # backwards compat
