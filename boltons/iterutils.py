@@ -990,13 +990,11 @@ def redundant(src, key=None, groups=False):
        this function for the time being.
 
     """
-    if key is None:
-        pass
-    elif callable(key):
+    if key is not None and callable(key):
         key_func = key
     elif isinstance(key, (str, bytes)):
         def key_func(x): return getattr(x, key, x)
-    else:
+    elif key is not None:
         raise TypeError('"key" expected a string or callable, not %r' % key)
     seen = {}  # key to first seen item
     redundant_order = []
