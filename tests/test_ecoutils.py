@@ -1,6 +1,10 @@
+import getpass
+import json
 import os
 import socket
 import sys
+
+import pytest
 
 from boltons import ecoutils
 
@@ -52,3 +56,61 @@ def test_scrub_does_not_read_the_cwd(monkeypatch):
     assert calls == []
 
     assert prof['cwd'] == '-'
+
+
+def test_unexpected_kwarg():
+    with pytest.raises(TypeError):
+        ecoutils.get_profile(bogus=True)
+
+
+def test_username_failure(monkeypatch):
+    def broken_getuser():
+        raise KeyError('no user')
+
+    monkeypatch.setattr(getpass, 'getuser', broken_getuser)
+
+    assert ecoutils.get_profile()['username'] == ''
+
+
+def test_profile_json():
+    compact = ecoutils.get_profile_json()
+    indented = ecoutils.get_profile_json(indent=True)
+
+    assert '\n' not in compact
+    assert '\n  "' in indented
+    assert json.loads(compact)['_eco_version'] == ecoutils.ECO_VERSION
+    assert json.loads(indented)['guid'] == json.loads(compact)['guid']
+
+
+def test_main(capsys):
+    ecoutils.main()
+
+    out = capsys.readouterr().out
+    assert json.loads(out)['_eco_version'] == ecoutils.ECO_VERSION
+
+
+def test_escape_shell_args_sh():
+    args = ['plain', '', 'has space', "it's"]
+    expected = "plain '' 'has space' 'it'\"'\"'s'"
+
+    assert ecoutils._escape_shell_args(args, style='sh') == expected
+
+
+def test_escape_shell_args_cmd():
+    args = ['plain', '', 'a b\\', 'x\\"y', 'c\\d']
+    expected = 'plain "" "a b\\\\" x\\\\\\"y c\\d'
+
+    assert ecoutils._escape_shell_args(args, style='cmd') == expected
+
+
+def test_escape_shell_args_default_style(monkeypatch):
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    assert ecoutils._escape_shell_args(['a b']) == '"a b"'
+
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    assert ecoutils._escape_shell_args(['a b']) == "'a b'"
+
+
+def test_escape_shell_args_bad_style():
+    with pytest.raises(ValueError):
+        ecoutils._escape_shell_args(['a'], style='bogus')
