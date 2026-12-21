@@ -280,9 +280,8 @@ def wrap_trace(obj, hook=trace_print_hook,
         except Exception:
             continue
 
-        if not callable(attr_val) or attr_name in ('__new__',):
-            continue
-        elif which_func and not which_func(attr_name, attr_val):
+        if (not callable(attr_val) or attr_name in ('__new__',)
+                or (which_func and not which_func(attr_name, attr_val))):
             continue
 
         if attr_name in special:
