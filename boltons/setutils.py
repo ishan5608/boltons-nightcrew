@@ -594,6 +594,9 @@ def complement(wrapped):
     return _ComplementSet(excluded=set(wrapped))
 
 
+_SET_OR_COMPLEMENT_MSG = 'argument must be another set or complement(set)'
+
+
 def _norm_args_typeerror(other):
     '''normalize args and raise type-error if there is a problem'''
     if type(other) in (set, frozenset):
@@ -601,7 +604,7 @@ def _norm_args_typeerror(other):
     elif type(other) is _ComplementSet:
         inc, exc = other._included, other._excluded
     else:
-        raise TypeError('argument must be another set or complement(set)')
+        raise TypeError(_SET_OR_COMPLEMENT_MSG)
     return inc, exc
 
 
@@ -677,7 +680,7 @@ class _ComplementSet:
         try:
             return self & other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __and__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -716,7 +719,7 @@ class _ComplementSet:
         try:
             return self | other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __or__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -792,7 +795,7 @@ class _ComplementSet:
         try:
             return self ^ other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __xor__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -848,7 +851,7 @@ class _ComplementSet:
         try:
             return self <= other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __le__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -885,7 +888,7 @@ class _ComplementSet:
         try:
             return self >= other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __ge__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -921,7 +924,7 @@ class _ComplementSet:
         try:
             return self - other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __sub__(self, other):
         inc, exc = _norm_args_notimplemented(other)
@@ -958,7 +961,7 @@ class _ComplementSet:
         try:
             self -= other
         except NotImplementedError:
-            raise TypeError('argument must be another set or complement(set)')
+            raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
     def __isub__(self, other):
         inc, exc = _norm_args_notimplemented(other)
