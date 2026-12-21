@@ -668,9 +668,8 @@ class DummyFile:
         return []
 
     def seek(self):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return
+        # same closed check and no-op result as flush
+        return self.flush()
 
     def tell(self):
         if self.closed:
