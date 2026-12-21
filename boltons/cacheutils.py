@@ -420,8 +420,6 @@ def make_cache_key(args, kwargs, typed=False,
     .. _hashable: https://docs.python.org/2/glossary.html#term-hashable
     """
 
-    # key = [func_name] if func_name else []
-    # key.extend(args)
     key = list(args)
     if kwargs:
         sorted_items = sorted(kwargs.items())
