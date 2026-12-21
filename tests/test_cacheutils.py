@@ -537,6 +537,17 @@ def test_cache_update_optional_source(cache_type):
     assert dict(cache) == {'existing': 0, 'a': 2}
 
 
+@pytest.mark.parametrize('cache_type', [LRI, LRU])
+def test_cache_update_parameter_names(cache_type):
+    cache = cache_type()
+    cache.update({}, other_map=1)
+    assert dict(cache) == {'other_map': 1}
+
+    cache = cache_type()
+    cache.update(E={'a': 1})
+    assert dict(cache) == {'a': 1}
+
+
 class _FalseyCallable:
     def __bool__(self):
         return False

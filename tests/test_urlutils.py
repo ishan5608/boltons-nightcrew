@@ -112,6 +112,12 @@ def test_query_param_dict_eq_with_dict():
     assert not (qpd == {'a': '999', 'b': '2'})
 
 
+def test_query_param_dict_update_other_keyword():
+    qpd = QueryParamDict()
+    qpd.update({}, other=1)
+    assert qpd.items(multi=True) == [('other', 1)]
+
+
 def test_iri_query():
     url = URL('http://minerals.mountain.ore/?rock=\N{SHAMROCK}')
     assert url.query_params['rock'] == '\N{SHAMROCK}'

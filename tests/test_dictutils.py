@@ -394,6 +394,16 @@ def test_update_iterable_repeated_new_key(omd_type):
     assert omd.getlist('b') == [0]
 
 
+def test_update_parameter_names():
+    omd = OMD()
+    omd.update({}, other=1)
+    assert omd.items(multi=True) == [('other', 1)]
+
+    omd = OMD()
+    omd.update(E={'a': 1})
+    assert omd.items(multi=True) == [('a', 1)]
+
+
 ## END OMD TESTS
 
 import string

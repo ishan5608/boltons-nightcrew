@@ -298,16 +298,16 @@ class LRI(dict):
                 self[key] = default
                 return default
 
-    def update(self, other_map=(), **F):
-        # other_map and F mirror the E and F names in the dict() __doc__
+    def update(self, E=(), **F):
+        # E and F are throwback names to the dict() __doc__
         with self._lock:
             setitem = self.__setitem__
-            if other_map is not self:
-                if callable(getattr(other_map, 'keys', None)):
-                    for k in other_map.keys():
-                        setitem(k, other_map[k])
+            if E is not self:
+                if callable(getattr(E, 'keys', None)):
+                    for k in E.keys():
+                        setitem(k, E[k])
                 else:
-                    for k, v in other_map:
+                    for k, v in E:
                         setitem(k, v)
             for k in F:
                 setitem(k, F[k])
