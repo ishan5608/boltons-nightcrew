@@ -801,7 +801,7 @@ class ThresholdCounter:
         if iterable is not None:
             if callable(getattr(iterable, 'items', None)):
                 for key, count in iterable.items():
-                    for i in range(count):
+                    for _ in range(count):
                         self.add(key)
             else:
                 for key in iterable:
