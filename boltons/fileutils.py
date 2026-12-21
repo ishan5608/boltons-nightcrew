@@ -644,27 +644,26 @@ class DummyFile:
     def fileno(self):
         return -1
 
-    def flush(self):
+    def _check_closed(self):
         if self.closed:
             raise ValueError(_CLOSED_FILE_ERR)
-        return
+
+    def flush(self):
+        self._check_closed()
 
     def next(self):
         raise StopIteration()
 
     def read(self, size=0):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
+        self._check_closed()
         return ''
 
     def readline(self, size=0):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return ''
+        # same closed check and empty result as read
+        return self.read(size)
 
     def readlines(self, size=0):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
+        self._check_closed()
         return []
 
     def seek(self):
@@ -672,32 +671,23 @@ class DummyFile:
         return self.flush()
 
     def tell(self):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
+        self._check_closed()
         return 0
 
     def truncate(self):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return
+        return self.flush()
 
     def write(self, string):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return
+        return self.flush()
 
     def writelines(self, list_of_strings):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return
+        return self.flush()
 
     def __next__(self):
         raise StopIteration()
 
     def __enter__(self):
-        if self.closed:
-            raise ValueError(_CLOSED_FILE_ERR)
-        return
+        return self.flush()
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         return
