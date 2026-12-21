@@ -244,13 +244,14 @@ class Bits:
 
     @classmethod
     def from_hex(cls, hex):
-        if isinstance(hex, bytes):
-            hex = hex.decode('ascii')
-        if hex == '':
+        hex_str = hex
+        if isinstance(hex_str, bytes):
+            hex_str = hex_str.decode('ascii')
+        if hex_str == '':
             return cls('')
-        if not hex.startswith('0x'):
-            hex = '0x' + hex
-        return cls(hex)
+        if not hex_str.startswith('0x'):
+            hex_str = '0x' + hex_str
+        return cls(hex_str)
 
     @classmethod
     def from_int(cls, int_, len_=None):
