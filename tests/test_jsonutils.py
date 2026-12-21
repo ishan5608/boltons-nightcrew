@@ -83,6 +83,40 @@ def test_jsonl_iterator_rel_seek_negative():
     assert tail == ref[len(ref) - len(tail):]
 
 
+def test_jsonl_iterator_invalid_rel_seek():
+    from io import StringIO
+    for rel_seek in (-1.0, 1.5, -2.0):
+        try:
+            JSONLIterator(StringIO('{}\n'), rel_seek=rel_seek)
+        except ValueError:
+            pass
+        else:
+            assert False, 'expected ValueError for %r' % rel_seek
+
+
+def test_jsonl_iterator_rel_seek_start():
+    from io import BytesIO
+    stream = BytesIO(b'{"n": 1}\n{"n": 2}\n')
+    stream.seek(0, os.SEEK_END)
+    assert list(JSONLIterator(stream, rel_seek=0.0)) == [{'n': 1}, {'n': 2}]
+
+
+def test_jsonl_iterator_ignore_errors():
+    from io import BytesIO
+    data = b'{"n": 1}\nnot json\n\n   \n{"n": 2}\n'
+    assert list(JSONLIterator(BytesIO(data), ignore_errors=True)) == [{'n': 1}, {'n': 2}]
+    rev = JSONLIterator(BytesIO(data), ignore_errors=True, reverse=True)
+    assert list(rev) == [{'n': 2}, {'n': 1}]
+    strict = JSONLIterator(BytesIO(data))
+    assert next(strict) == {'n': 1}
+    try:
+        next(strict)
+    except ValueError:
+        pass
+    else:
+        assert False, 'expected ValueError on invalid line'
+
+
 def test_jsonl_explicit_end_seek(tmp_path):
     path = tmp_path / 'records.jsonl'
     path.write_text('{"n": 1}\n{"n": 2}\n')
