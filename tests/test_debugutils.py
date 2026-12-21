@@ -1,3 +1,4 @@
+import importlib
 import pdb
 import signal
 import sys
@@ -137,6 +138,18 @@ def test_copy_func_meta_tolerates_errors():
 def test_new_traced_instance_failure():
     with pytest.raises(TypeError):
         debugutils._new_traced_instance(SimpleNamespace(__mro__=()), object())
+
+
+def test_unset_fallback_without_typeutils(monkeypatch):
+    # blocking typeutils forces the plain object() sentinel fallback
+    monkeypatch.setitem(sys.modules, 'boltons.typeutils', None)
+    try:
+        importlib.reload(debugutils)
+        assert type(debugutils._UNSET) is object
+    finally:
+        monkeypatch.undo()
+        importlib.reload(debugutils)
+    assert type(debugutils._UNSET) is not object
 
 
 def test_trace_class_object_unsupported():
