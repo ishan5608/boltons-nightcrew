@@ -112,6 +112,8 @@ class UnsupportedData(TypeError):
 
 class InputType:
     def __init__(self, *a, **kw):
+        # intentionally empty: base input types hold no state and accept
+        # arbitrary arguments so subclasses can be instantiated uniformly
         pass
 
     def get_entry_seq(self, data_seq, headers):
