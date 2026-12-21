@@ -384,7 +384,9 @@ class OrderedMultiDict(dict):
         return True
 
     def __ne__(self, other):
-        return not (self == other)
+        # Can't use `self != other` here: that would call __ne__ recursively.
+        is_equal = self == other
+        return not is_equal
 
     def __ior__(self, other):
         self.update(other)
