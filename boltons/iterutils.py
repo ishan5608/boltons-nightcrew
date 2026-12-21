@@ -937,6 +937,32 @@ def unique_iter(src, key=None):
     return
 
 
+def _redundant_key_func(key):
+    if key is None:
+        return lambda x: x
+    if callable(key):
+        return key
+    if isinstance(key, (str, bytes)):
+        return lambda x: getattr(x, key, x)
+    raise TypeError('"key" expected a string or callable, not %r' % key)
+
+
+def _collect_redundant(src, key_func, groups):
+    seen = {}  # key to first seen item
+    redundant_order = []
+    redundant_groups = {}
+    for i in src:
+        k = key_func(i)
+        if k not in seen:
+            seen[k] = i
+        elif k not in redundant_groups:
+            redundant_order.append(k)
+            redundant_groups[k] = [seen[k], i]
+        elif groups:
+            redundant_groups[k].append(i)
+    return redundant_order, redundant_groups
+
+
 def redundant(src, key=None, groups=False):
     """The complement of :func:`unique()`.
 
@@ -971,28 +997,9 @@ def redundant(src, key=None, groups=False):
        this function for the time being.
 
     """
-    if key is None:
-        pass
-    elif callable(key):
-        key_func = key
-    elif isinstance(key, (str, bytes)):
-        def key_func(x): return getattr(x, key, x)
-    else:
-        raise TypeError('"key" expected a string or callable, not %r' % key)
-    seen = {}  # key to first seen item
-    redundant_order = []
-    redundant_groups = {}
-    for i in src:
-        k = key_func(i) if key is not None else i
-        if k not in seen:
-            seen[k] = i
-        else:
-            if k in redundant_groups:
-                if groups:
-                    redundant_groups[k].append(i)
-            else:
-                redundant_order.append(k)
-                redundant_groups[k] = [seen[k], i]
+    key_func = _redundant_key_func(key)
+    redundant_order, redundant_groups = _collect_redundant(src, key_func,
+                                                           groups)
     if not groups:
         ret = [redundant_groups[k][1] for k in redundant_order]
     else:
