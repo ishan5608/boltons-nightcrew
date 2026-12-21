@@ -1266,6 +1266,8 @@ class OrderedMultiDict(dict):
         self_add = self.add
         for k, v in iterator:
             self_add(k, v)
+        for k in f:
+            self_add(k, f[k])
 
     def __setitem__(self, k, v):
         if super().__contains__(k):
