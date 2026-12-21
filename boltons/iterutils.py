@@ -952,7 +952,6 @@ def unique_iter(src, key=None):
         if k not in seen:
             seen.add(k)
             yield i
-    return
 
 
 def redundant(src, key=None, groups=False):
