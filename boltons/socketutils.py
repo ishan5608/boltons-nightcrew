@@ -358,11 +358,7 @@ class BufferedSocket:
         peer closed the connection.
         """
         sock = self.sock
-        if timeout:
-            cur_timeout = timeout - (time.time() - start)
-            if cur_timeout <= 0.0:
-                raise socket.timeout()
-            sock.settimeout(cur_timeout)
+        self._set_remaining_timeout(timeout, start)
         nxt = sock.recv(self._recvsize)
         if not nxt:
             args = (len_recvd, delimiter)
@@ -370,6 +366,17 @@ class BufferedSocket:
                    ' without finding symbol: %r' % args)
             raise ConnectionClosed(msg)  # check the recv buffer
         return nxt
+
+    def _set_remaining_timeout(self, timeout, start):
+        """Apply the time remaining from *timeout* (measured since *start*)
+        to the socket, raising :exc:`socket.timeout` if it has expired.
+        Does nothing if *timeout* is falsy.
+        """
+        if timeout:
+            cur_timeout = timeout - (time.time() - start)
+            if cur_timeout <= 0.0:
+                raise socket.timeout()
+            self.sock.settimeout(cur_timeout)
 
     def recv_size(self, size, timeout=_UNSET):
         """Read off of the internal buffer, then off the socket, until
@@ -402,11 +409,7 @@ class BufferedSocket:
                     if total_bytes >= size:
                         break
                     chunks.append(nxt)
-                    if timeout:
-                        cur_timeout = timeout - (time.time() - start)
-                        if cur_timeout <= 0.0:
-                            raise socket.timeout()
-                        self.sock.settimeout(cur_timeout)
+                    self._set_remaining_timeout(timeout, start)
                     nxt = self.sock.recv(self._recvsize)
                 else:
                     msg = ('connection closed after reading %s of %s requested'
