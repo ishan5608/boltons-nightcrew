@@ -173,3 +173,35 @@ def test_format_histogram_counts_all_zero():
     from boltons.statsutils import format_histogram_counts
 
     assert format_histogram_counts([(0.0, 0), (1.0, 0)]) == '0.0: 0 |\n1.0: 0 |'
+
+
+def test_pearson_type_unclassifiable(monkeypatch):
+    # NaN kurtosis matches none of the symmetric comparisons
+    assert Stats._pearson_symmetric_type(float('nan'), 2) is None
+    monkeypatch.setattr(Stats, '_pearson_symmetric_type',
+                        staticmethod(lambda beta2, precision: None))
+    with pytest.raises(RuntimeError):
+        _pearson_type_for(0.0, 3.0)
+
+
+def test_bin_bounds_small_data_explicit_count():
+    assert Stats([0, 3, 6])._get_bin_bounds(2) == [0.0, 3.0]
+    assert Stats([0, 3, 6])._get_bin_bounds(2, with_max=True)[-1] == 6.0
+
+
+def test_histogram_bins_list_starting_at_min():
+    counts = Stats(list(range(10))).get_histogram_counts(bins=[0, 5])
+    assert counts == [(0.0, 5), (5.0, 5)]
+
+
+def test_format_histogram_counts_terminal_size_fallback(monkeypatch):
+    import shutil
+    from boltons.statsutils import format_histogram_counts
+
+    def _raise():
+        raise OSError('no terminal')
+
+    monkeypatch.setattr(shutil, 'get_terminal_size', _raise)
+    text = format_histogram_counts([(0.0, 1), (1.0, 2)])
+    assert text.splitlines()[1].startswith('1.0: 2 ')
+    assert len(text.splitlines()[1]) <= 80
