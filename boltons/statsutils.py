@@ -803,20 +803,23 @@ def _get_conv_func(attr_name):
     return stats_helper
 
 
-# snapshot the properties first, since the loop below mutates Stats.__dict__
-_stats_props = [(name, prop) for name, prop in Stats.__dict__.items()
-                if isinstance(prop, _StatsProperty)]
-for attr_name, attr in _stats_props:
-    if attr_name in ('max', 'min', 'count'):  # don't shadow builtins
-        continue
-    if attr_name in ('mad',):  # convenience aliases
-        continue
-    func = _get_conv_func(attr_name)
-    func.__doc__ = attr.func.__doc__
-    globals()[attr_name] = func
-    delattr(Stats, '_calc_' + attr_name)
+# Stats.__dict__ can't change size while it's being iterated, so the
+# _calc_* deletions are deferred until after the loop.
+_calc_names = []
+for attr_name, attr in Stats.__dict__.items():
+    if isinstance(attr, _StatsProperty):
+        if attr_name in ('max', 'min', 'count'):  # don't shadow builtins
+            continue
+        if attr_name in ('mad',):  # convenience aliases
+            continue
+        func = _get_conv_func(attr_name)
+        func.__doc__ = attr.func.__doc__
+        globals()[attr_name] = func
+        _calc_names.append('_calc_' + attr_name)
+for attr_name in _calc_names:
+    delattr(Stats, attr_name)
 # cleanup
-del _stats_props
+del _calc_names
 del attr
 del attr_name
 del func
