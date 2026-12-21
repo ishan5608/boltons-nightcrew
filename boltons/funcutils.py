@@ -964,7 +964,7 @@ class FunctionBuilder:
         arg_names = tuple(self.args) + tuple(getattr(self, 'kwonlyargs', ()))
         if only_required:
             defaults_dict = self.get_defaults_dict()
-            arg_names = tuple([an for an in arg_names if an not in defaults_dict])
+            arg_names = tuple(an for an in arg_names if an not in defaults_dict)
         return arg_names
 
     def add_arg(self, arg_name, default=NO_DEFAULT, kwonly=False):
@@ -1013,7 +1013,7 @@ class FunctionBuilder:
                 self.kwonlydefaults.pop(arg_name, None)
         else:
             d_dict.pop(arg_name, None)
-            self.defaults = tuple([d_dict[a] for a in args if a in d_dict])
+            self.defaults = tuple(d_dict[a] for a in args if a in d_dict)
             if arg_name in self.posonlyargs:
                 self.posonlyargs.remove(arg_name)
 
