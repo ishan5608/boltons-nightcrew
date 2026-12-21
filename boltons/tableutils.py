@@ -259,7 +259,6 @@ class Table:
     _html_thead, _html_thead_close = '<thead>', '</thead>'
     _html_tbody, _html_tbody_close = '<tbody>', '</tbody>'
 
-    # _html_tfoot, _html_tfoot_close = '<tfoot>', '</tfoot>'
     _html_table_tag, _html_table_tag_close = '<table>', '</table>'
 
     def __init__(self, data=None, headers=_MISSING, metadata=None):
