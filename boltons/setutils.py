@@ -110,7 +110,7 @@ class IndexedSet(MutableSet):
     :class:`list` and :class:`set` APIs as possible.
     """
     def __init__(self, other=None):
-        self.item_index_map = dict()
+        self.item_index_map = {}
         self.item_list = []
         self.dead_indices = []
         self._compactions = 0
