@@ -2,7 +2,8 @@ from collections import namedtuple
 
 import pytest
 
-from boltons.tableutils import Table, to_text
+from boltons.tableutils import (Table, to_text, DictInputType,
+                                 UnsupportedData)
 
 
 class _BadStr:
@@ -191,6 +192,20 @@ def test_to_html_top_metadata_before_table():
     t = Table([[1, 2]], headers=['a', 'b'], metadata={'k': 'v'})
     html = t.to_html(with_metadata=True)
     assert html.index('<th>k</th>') < html.index('<br />') < html.index('<th>a</th>')
+
+
+class _DictOnlyTable(Table):
+    _input_types = [DictInputType()]
+
+
+def test_unsupported_data():
+    with pytest.raises(UnsupportedData):
+        _DictOnlyTable.from_data(object())
+
+    # unsupported nested cells are left as-is
+    cell = object()
+    t = _DictOnlyTable.from_data([{'a': cell}], max_depth=2)
+    assert t[0] == [cell]
 
 
 def test_to_html_bad_orientation():
