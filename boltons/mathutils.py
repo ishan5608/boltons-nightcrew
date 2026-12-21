@@ -121,6 +121,29 @@ def floor(x, options=None):
     return options[i - 1]
 
 
+def _bits_str_to_int(val, len_):
+    """Parse a binary or '0x'-prefixed hex string into (int, length)."""
+    is_hex = val.startswith('0x')
+    if len_ is None:
+        len_ = (len(val) - 2) * 4 if is_hex else len(val)
+    if is_hex:
+        return int(val, 16), len_
+    return (int(val, 2) if val else 0), len_
+
+
+def _bits_coerce(val, len_):
+    """Convert a list, bytes or str Bits initializer into (int, length)."""
+    if type(val) is list:
+        val = ''.join(['1' if e else '0' for e in val])
+    if type(val) is bytes:
+        val = val.decode('ascii')
+    if type(val) is str:
+        val, len_ = _bits_str_to_int(val, len_)
+    if type(val) is not int:
+        raise TypeError(f'initialized with bad type: {type(val).__name__}')
+    return val, len_
+
+
 class Bits:
     '''
     An immutable bit-string or bit-array object.
@@ -139,24 +162,7 @@ class Bits:
 
     def __init__(self, val=0, len_=None):
         if type(val) is not int:
-            if type(val) is list:
-                val = ''.join(['1' if e else '0' for e in val])
-            if type(val) is bytes:
-                val = val.decode('ascii')
-            if type(val) is str:
-                if len_ is None:
-                    len_ = len(val)
-                    if val.startswith('0x'):
-                        len_ = (len_ - 2) * 4
-                if val.startswith('0x'):
-                    val = int(val, 16)
-                else:
-                    if val:
-                        val = int(val, 2)
-                    else:
-                        val = 0
-            if type(val) is not int:
-                raise TypeError(f'initialized with bad type: {type(val).__name__}')
+            val, len_ = _bits_coerce(val, len_)
         if val < 0:
             raise ValueError('Bits cannot represent negative values')
         if len_ is None:
