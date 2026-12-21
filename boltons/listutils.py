@@ -279,7 +279,7 @@ class BarrelList(list):
 
     def __setitem__(self, index, item):
         try:
-            start, stop, step = index.start, index.stop, index.step
+            start, stop, _ = index.start, index.stop, index.step
         except AttributeError:
             index = operator.index(index)
         else:
