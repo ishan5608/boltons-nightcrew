@@ -203,11 +203,14 @@ class BarrelList(list):
             del tmp[start:stop:step]
             self.lists[:] = [tmp]
             self._balance_list(0)
-            return
-        len_self = len(self)
-        start, stop, _ = slice(start, stop, 1).indices(len_self)
-        if start >= stop:
-            return
+        else:
+            len_self = len(self)
+            start, stop, _ = slice(start, stop, 1).indices(len_self)
+            if start < stop:
+                self._del_contiguous(start, stop, len_self)
+
+    def _del_contiguous(self, start, stop, len_self):
+        # start and stop are normalized, with start < stop
         start_list_idx, start_rel_idx = self._translate_index(start)
         if stop == len_self:
             stop_list_idx, stop_rel_idx = len(self.lists) - 1, len(self.lists[-1])
@@ -263,25 +266,28 @@ class BarrelList(list):
             raise IndexError()
         return self.lists[list_idx][rel_idx]
 
-    def __delitem__(self, index):
+    @staticmethod
+    def _slice_args(index):
+        """Return (start, stop, step) for a slice-like *index*, or None if
+        *index* is not slice-like (it must then be an integer index)."""
         try:
-            start, stop, step = index.start, index.stop, index.step
+            return (index.start, index.stop, index.step)
         except AttributeError:
-            index = operator.index(index)
+            operator.index(index)
+        return None
+
+    def __delitem__(self, index):
+        slice_args = self._slice_args(index)
+        if slice_args is not None:
+            self.del_slice(*slice_args)
         else:
-            self.del_slice(start, stop, step)
-            return
-        list_idx, rel_idx = self._translate_index(index)
-        if list_idx is None:
-            raise IndexError()
-        del self.lists[list_idx][rel_idx]
+            list_idx, rel_idx = self._translate_index(operator.index(index))
+            if list_idx is None:
+                raise IndexError()
+            del self.lists[list_idx][rel_idx]
 
     def __setitem__(self, index, item):
-        try:
-            start, stop, step = index.start, index.stop, index.step
-        except AttributeError:
-            index = operator.index(index)
-        else:
+        if self._slice_args(index) is not None:
             if len(self.lists) == 1:
                 self.lists[0][index] = item
             else:
@@ -289,11 +295,11 @@ class BarrelList(list):
                 tmp[index] = item
                 self.lists[:] = [tmp]
             self._balance_list(0)
-            return
-        list_idx, rel_idx = self._translate_index(index)
-        if list_idx is None:
-            raise IndexError()
-        self.lists[list_idx][rel_idx] = item
+        else:
+            list_idx, rel_idx = self._translate_index(operator.index(index))
+            if list_idx is None:
+                raise IndexError()
+            self.lists[list_idx][rel_idx] = item
 
     def __getslice__(self, start, stop):
         iter_slice = self.iter_slice(start, stop, 1)
