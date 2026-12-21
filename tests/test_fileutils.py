@@ -292,6 +292,61 @@ def test_copy_tree(tmp_path):
         fileutils.copy_tree(str(src), str(dst), symlinks=True)
 
 
+def test_fileperms_set_unstringable():
+    class _BadStr:
+        def __str__(self):
+            raise TypeError('no str')
+
+    with pytest.raises(TypeError):
+        FilePerms().user = _BadStr()
+
+
+def test_set_cloexec_bad_fd(tmp_path):
+    # a closed fd is silently ignored
+    fd = os.open(str(tmp_path / 'f'), os.O_CREAT | os.O_WRONLY)
+    os.close(fd)
+    assert fileutils.set_cloexec(fd) is None
+
+
+def test_atomicsaver_chmod_failure(tmp_path, monkeypatch):
+    def _fail_chmod(*a, **kw):
+        raise OSError('simulated chmod failure')
+
+    monkeypatch.setattr(fileutils.os, 'chmod', _fail_chmod)
+    saver = fileutils.AtomicSaver(str(tmp_path / 'out'), file_perms=0o600)
+    with pytest.raises(OSError, match='chmod'):
+        saver.setup()
+    assert saver.part_file.closed
+
+
+def test_atomicsaver_exc_with_missing_part(tmp_path):
+    dest = tmp_path / 'out'
+    saver = fileutils.AtomicSaver(str(dest))
+    with pytest.raises(ZeroDivisionError):
+        with saver:
+            os.unlink(saver.part_path)
+            1 / 0
+    assert not dest.exists()
+
+
+def test_copy_tree_nested_and_copystat_errors(tmp_path, monkeypatch):
+    src = tmp_path / 'src'
+    (src / 'sub').mkdir(parents=True)
+    os.symlink('x', str(src / 'sub' / 'link'))
+    dst = tmp_path / 'dst'
+    fileutils.copy_tree(str(src), str(dst), symlinks=True)
+
+    def _fail_copystat(s, d):
+        raise OSError('simulated copystat failure')
+
+    monkeypatch.setattr(fileutils, 'copystat', _fail_copystat)
+    with pytest.raises(fileutils.Error) as exc_info:
+        fileutils.copy_tree(str(src), str(dst), symlinks=True)
+    errors = exc_info.value.args[0]
+    assert any(e[0] == str(src / 'sub' / 'link') for e in errors)
+    assert any('copystat' in e[2] for e in errors)
+
+
 def test_dummyfile():
     df = fileutils.DummyFile('/dev/null', 'w')
     with df:
