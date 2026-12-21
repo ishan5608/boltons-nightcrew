@@ -319,7 +319,7 @@ _IRR_S2P = {'addendum': 'addenda', 'alga': 'algae', 'alumna': 'alumnae',
 # Reverse index of the above
 _IRR_P2S = {v: k for k, v in _IRR_S2P.items()}
 
-HASHTAG_RE = re.compile(r"(?:^|\s)[＃#]{1}(\w+)", re.UNICODE)
+HASHTAG_RE = re.compile(r"(?:^|\s)[＃#](\w+)", re.UNICODE)
 
 
 def find_hashtags(string):
