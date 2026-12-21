@@ -273,7 +273,7 @@ def decimal_relative_time(d, other=None, ndigits=0, cardinalize=True):
     diff_seconds = timedelta.total_seconds(diff)
     abs_diff = abs(diff)
     b_idx = bisect.bisect(_BOUND_DELTAS, abs_diff) - 1
-    bbound, bunit, bname = _BOUNDS[b_idx]
+    _, bunit, bname = _BOUNDS[b_idx]
     f_diff = diff_seconds / timedelta.total_seconds(bunit)
     rounded_diff = round(f_diff, ndigits)
     if cardinalize:
