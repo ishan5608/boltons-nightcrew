@@ -130,7 +130,19 @@ def to_unicode(obj):
 # regex from gruber via tornado
 # doesn't support ipv6
 # doesn't support mailto (netloc-less schemes)
-_FIND_ALL_URL_RE = re.compile(r"""\b((?:([\w-]+):(/{1,3})|www[.])(?:(?:[^\s&()<>]|&amp;|&quot;)*[^!"#$%'()*+,.:;<=>?@\[\]^`{|}~\s]|\((?:[^\s&()]|&amp;|&quot;)*\))+)""")
+# The pattern is assembled from smaller named parts for readability.
+# URL start: "scheme://" (1-3 slashes) or a bare "www."
+_URL_START_RE = r'(?:([\w-]+):(/{1,3})|www[.])'
+# HTML-escaped ampersand and quote entities allowed in URL bodies
+_URL_ENTITY_RE = r'&amp;|&quot;'
+# A run of URL characters ending on a non-punctuation character
+_URL_RUN_RE = (r'(?:[^\s&()<>]|' + _URL_ENTITY_RE + r')*'
+               r"""[^!"#$%'()*+,.:;<=>?@\[\]^`{|}~\s]""")
+# A balanced, parenthesized segment (e.g., in Wikipedia URLs)
+_URL_PARENS_RE = r'\((?:[^\s&()]|' + _URL_ENTITY_RE + r')*\)'
+_FIND_ALL_URL_RE = re.compile(r'\b(' + _URL_START_RE
+                              + '(?:' + _URL_RUN_RE + '|' + _URL_PARENS_RE
+                              + ')+)')
 
 
 def _url_from_match(url_text, default_scheme, schemes):
