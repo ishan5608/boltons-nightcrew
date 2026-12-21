@@ -1,6 +1,8 @@
 import os.path
 import pathlib
 
+import pytest
+
 
 
 from boltons import fileutils
@@ -181,4 +183,134 @@ def test_rotate_file_keep_one(tmp_path):
         fileutils.rotate_file(file_path, keep=1)
         assert sorted(p.name for p in tmp_path.iterdir()) == ['log.1.txt']
         assert (tmp_path / 'log.1.txt').read_text() == f'gen {gen}'
+
+
+def test_rotate_file_invalid_args(tmp_path):
+    with pytest.raises(ValueError):
+        fileutils.rotate_file(tmp_path / 'x.txt', keep=0)
+    with pytest.raises(ValueError):
+        fileutils.rotate_file(tmp_path)
+
+
+def test_mkdir_p(tmp_path):
+    target = str(tmp_path / 'a' / 'b')
+    fileutils.mkdir_p(target)
+    fileutils.mkdir_p(target)  # existing dir is fine
+    assert os.path.isdir(target)
+    file_path = tmp_path / 'f'
+    file_path.write_text('x')
+    with pytest.raises(OSError):
+        fileutils.mkdir_p(str(file_path))
+
+
+def test_fileperms_from_path(tmp_path):
+    file_path = tmp_path / 'f'
+    file_path.write_text('x')
+    os.chmod(str(file_path), 0o640)
+    assert int(FilePerms.from_path(str(file_path))) == 0o640
+    assert isinstance(FilePerms.user, FilePerms._FilePermProperty)
+
+
+def test_path_to_unicode():
+    assert fileutils.path_to_unicode('abc') == 'abc'
+    assert fileutils.path_to_unicode(b'abc') == 'abc'
+
+
+def test_replace_and_atomic_rename(tmp_path):
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    src.write_text('one')
+    fileutils.replace(str(src), str(dst))
+    assert dst.read_text() == 'one' and not src.exists()
+
+    src.write_text('two')
+    with pytest.raises(OSError):
+        fileutils.atomic_rename(str(src), str(dst))
+    fileutils.atomic_rename(str(src), str(dst), overwrite=True)
+    assert dst.read_text() == 'two' and not src.exists()
+
+    other = tmp_path / 'other'
+    src.write_text('three')
+    fileutils.atomic_rename(str(src), str(other))
+    assert other.read_text() == 'three' and not src.exists()
+
+
+def test_atomic_save_options(tmp_path):
+    dest = tmp_path / 'out.txt'
+    with fileutils.atomic_save(str(dest), text_mode=True, part_file='p.tmp',
+                               file_perms=0o600) as f:
+        assert (tmp_path / 'p.tmp').exists()
+        f.write('hello')
+    assert dest.read_text() == 'hello'
+    assert int(FilePerms.from_path(str(dest))) == 0o600
+
+    # perms are copied from the file being replaced
+    with fileutils.atomic_save(str(dest)) as f:
+        f.write(b'bye')
+    assert int(FilePerms.from_path(str(dest))) == 0o600
+
+    with pytest.raises(TypeError):
+        fileutils.AtomicSaver(str(dest), bogus=True)
+    with pytest.raises(OSError):
+        fileutils.AtomicSaver(str(dest), overwrite=False).setup()
+
+
+def test_atomic_save_overwrite_part(tmp_path):
+    dest = tmp_path / 'out.bin'
+    (tmp_path / 'out.bin.part').write_bytes(b'stale')
+    with fileutils.atomic_save(dest, overwrite_part=True) as f:
+        f.write(b'fresh')
+    assert dest.read_bytes() == b'fresh'
+
+
+def test_iter_find_files_ignored_and_dirs(tmp_path):
+    (tmp_path / 'keep.py').write_text('x')
+    (tmp_path / 'skip.py').write_text('x')
+    (tmp_path / 'pkg.py').mkdir()
+    found = {os.path.basename(p) for p in
+             iter_find_files(tmp_path, '*.py', ignored='skip*', include_dirs=True)}
+    assert found == {'keep.py', 'pkg.py'}
+
+
+def test_copy_tree(tmp_path):
+    src = tmp_path / 'src'
+    (src / 'sub').mkdir(parents=True)
+    (src / 'a.txt').write_text('a')
+    (src / 'sub' / 'b.txt').write_text('b')
+    (src / 'skip.txt').write_text('s')
+    os.symlink('a.txt', str(src / 'link'))
+    dst = tmp_path / 'dst'
+    dst.mkdir()
+
+    fileutils.copy_tree(str(src), str(dst), symlinks=True,
+                        ignore=lambda d, names: {'skip.txt'})
+    assert (dst / 'sub' / 'b.txt').read_text() == 'b'
+    assert os.readlink(str(dst / 'link')) == 'a.txt'
+    assert not (dst / 'skip.txt').exists()
+
+    # re-copying over existing symlinks collects errors
+    with pytest.raises(fileutils.Error):
+        fileutils.copy_tree(str(src), str(dst), symlinks=True)
+
+
+def test_dummyfile():
+    df = fileutils.DummyFile('/dev/null', 'w')
+    with df:
+        assert df.fileno() == -1
+        assert df.read() == '' and df.readline() == ''
+        assert df.readlines() == [] and df.tell() == 0
+        df.flush()
+        df.seek()
+        df.truncate()
+        df.write('x')
+        df.writelines([])
+    for method in (df.next, df.__next__):
+        with pytest.raises(StopIteration):
+            method()
+    df.close()
+    for name, args in [('flush', ()), ('read', ()), ('readline', ()),
+                       ('readlines', ()), ('seek', ()), ('tell', ()),
+                       ('truncate', ()), ('write', ('x',)),
+                       ('writelines', ([],)), ('__enter__', ())]:
+        with pytest.raises(ValueError):
+            getattr(df, name)(*args)
 
