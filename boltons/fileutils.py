@@ -527,8 +527,7 @@ def iter_find_files(directory, patterns, ignored=None, include_dirs=False, max_d
         if not _within_max_depth(root, directory, max_depth):
             continue
         if include_dirs:
-            for filename in _iter_matching(root, dirs, pats_re, ign_re, ignored):
-                yield filename
+            yield from _iter_matching(root, dirs, pats_re, ign_re, ignored)
         for filename in _iter_matching(root, files, pats_re, ign_re, ignored):
             yield filename
 
