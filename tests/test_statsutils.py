@@ -1,4 +1,14 @@
-from boltons.statsutils import Stats, mode
+import pytest
+
+from boltons.statsutils import (Stats, mode, describe, iqr, trimean,
+                                median_abs_dev, rel_std_dev)
+
+
+def _pearson_type_for(skewness, kurtosis):
+    stats = Stats([0])
+    stats.skewness = skewness
+    stats.kurtosis = kurtosis
+    return stats.pearson_type
 
 
 def test_stats_basic():
@@ -33,10 +43,105 @@ def test_pearson_type_zero_denominator():
     for skewness, kurtosis, expected in ((2.0, 3.0, 1),
                                          (2.0, 9.0, 3),
                                          (0.0, 3.0, 0)):
-        stats = Stats([0])
-        stats.skewness = skewness
-        stats.kurtosis = kurtosis
-        assert stats.pearson_type == expected
+        assert _pearson_type_for(skewness, kurtosis) == expected
+
+
+def test_pearson_type_symmetric_and_beta():
+    assert _pearson_type_for(0.0, 2.0) == 2
+    assert _pearson_type_for(0.0, 4.0) == 7
+    # c0 > 0 and c2 < 0 give a negative kappa
+    assert _pearson_type_for(1.0, 2.0) == 1
+
+
+def test_container_protocol_and_sorted_access():
+    stats = Stats([3, 1, 2])
+    assert len(stats) == 3
+    assert list(stats) == [3, 1, 2]
+    presorted = Stats([1, 2, 3], is_sorted=True)
+    assert presorted.max == 3
+    assert presorted.median == 2
+    no_copy = Stats([3, 1, 2], use_copy=False)
+    assert no_copy.median == 2
+    assert no_copy.data == [3, 1, 2]
+
+
+def test_robust_measures():
+    assert iqr([1, 2, 3, 4, 5]) == 2
+    assert trimean(range(97)) == 48.0
+    assert median_abs_dev(range(97)) == 24.0
+    assert Stats(range(97)).mad == 24.0
+    assert round(rel_std_dev(range(97)), 3) == 0.583
+
+
+def test_degenerate_moments_use_defaults():
+    assert rel_std_dev([-1, 1], default=None) is None
+    stats = Stats([5], default=-1)
+    assert stats.skewness == -1
+    assert stats.kurtosis == 0.0
+
+
+def test_get_quantile_bounds_and_empty():
+    with pytest.raises(ValueError):
+        Stats([1]).get_quantile(1.5)
+    assert Stats([], default='empty').get_quantile(0.5) == 'empty'
+
+
+def test_get_zscore():
+    assert Stats([1, 3]).get_zscore(5) == 3.0
+    flat = Stats([2, 2])
+    assert flat.get_zscore(2) == 0
+    assert flat.get_zscore(3) == float('inf')
+    assert flat.get_zscore(1) == float('-inf')
+    with pytest.raises(ZeroDivisionError):
+        flat.get_zscore(float('nan'))
+
+
+def test_trim_relative():
+    stats = Stats(list(range(10, 0, -1)))
+    assert stats.mean == 5.5
+    stats.trim_relative(0.2)
+    assert stats.data == [3, 4, 5, 6, 7, 8]
+    assert stats.mean == 5.5
+    small = Stats([1, 2])
+    small.trim_relative(0.1)
+    assert small.data == [1, 2]
+    with pytest.raises(ValueError):
+        small.trim_relative(0.5)
+
+
+def test_histogram_bins_variants():
+    assert Stats([]).get_histogram_counts() == [(0.0, 0)]
+    assert Stats([0, 2]).get_histogram_counts() == [(0.0, 1), (1.0, 1)]
+    data = list(range(10))
+    assert Stats(data).get_histogram_counts(bins=2) == [(0.0, 5), (4.5, 5)]
+    assert (Stats(data).get_histogram_counts(bins=[5.0])
+            == [(0.0, 5), (5.0, 5)])
+    assert Stats(data)._get_bin_bounds(with_max=True)[-1] == 9.0
+    assert Stats([1] * 5)._get_bin_bounds(with_max=True) == [1.0, 1.0]
+    with pytest.raises(ValueError):
+        Stats(data).get_histogram_counts(bins=[object()])
+    with pytest.raises(TypeError):
+        Stats(data).get_histogram_counts(bogus=1)
+
+
+def test_format_histogram():
+    data = list(range(20)) + list(range(5, 15)) + [10]
+    text = Stats(data).format_histogram(width=30)
+    assert text.splitlines()[0] == ' 0.0:  5 #########'
+    text = Stats([0, 2]).format_histogram(format_bin=lambda b: '%sms' % b)
+    assert text.startswith('0.0ms: 1 ')
+
+
+def test_describe_formats():
+    stats = Stats(range(1, 8))
+    as_dict = stats.describe()
+    assert as_dict['mean'] == 4.0 and as_dict['0.5'] == 4
+    as_list = stats.describe(quantiles=[0.5], format='list')
+    assert [k for k, _ in as_list] == ['count', 'mean', 'std_dev', 'mad',
+                                       'min', '0.5', 'max']
+    assert describe(range(7), format='text').splitlines()[0] == 'count:    7'
+    with pytest.raises(ValueError):
+        stats.describe(format='html')
 
 
 def test_histogram_zero_interquartile_range():
