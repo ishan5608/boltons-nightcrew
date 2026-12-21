@@ -78,28 +78,44 @@ def reverse_iter_lines(file_obj, blocksize=DEFAULT_BLOCKSIZE, preseek=True, enco
 
     # need orig_obj to keep alive otherwise __del__ on the TextWrapper will close the file
     orig_obj = file_obj
-    try:
-        file_obj = orig_obj.buffer
-    except (AttributeError, io.UnsupportedOperation):
-        pass
+    file_obj = _get_raw_stream(orig_obj)
 
     # read(0) reveals whether the stream yields text (e.g., io.StringIO,
     # which has no .buffer to unwrap) or bytes
     empty = file_obj.read(0)
-    is_text = isinstance(empty, str)
-    newline = '\n' if is_text else b'\n'
-    decode = bool(encoding) and not is_text
-    empty_line = '' if (decode or is_text) else b''
+    decode = bool(encoding) and not isinstance(empty, str)
 
     if preseek:
         file_obj.seek(0, os.SEEK_END)
-    buff = empty
+    for line in _reverse_raw_lines(file_obj, blocksize, empty):
+        yield line.decode(encoding) if decode else line
+
+
+def _get_raw_stream(file_obj):
+    """Returns the underlying binary buffer of *file_obj*, if it has one."""
+    try:
+        return file_obj.buffer
+    except (AttributeError, io.UnsupportedOperation):
+        return file_obj
+
+
+def _iter_blocks_backward(file_obj, blocksize):
+    """Yields ``(position, block)`` pairs, reading *file_obj* backward
+    from its current position to the start of the file."""
     cur_pos = file_obj.tell()
     while 0 < cur_pos:
         read_size = min(blocksize, cur_pos)
         cur_pos -= read_size
         file_obj.seek(cur_pos, os.SEEK_SET)
-        cur = file_obj.read(read_size)
+        yield cur_pos, file_obj.read(read_size)
+
+
+def _reverse_raw_lines(file_obj, blocksize, empty):
+    """Yields undecoded lines of *file_obj* in reverse order. *empty* is
+    the empty str or bytes value matching the stream's type."""
+    newline = '\n' if isinstance(empty, str) else b'\n'
+    buff = empty
+    for cur_pos, cur in _iter_blocks_backward(file_obj, blocksize):
         buff = cur + buff
         lines = buff.splitlines()
 
@@ -107,12 +123,12 @@ def reverse_iter_lines(file_obj, blocksize=DEFAULT_BLOCKSIZE, preseek=True, enco
         if cur_pos and (len(lines) < 2 or lines[0] == empty):
             continue
         if buff[-1:] == newline:
-            yield empty_line
+            yield empty
         for line in reversed(lines[1:] if cur_pos else lines):
-            yield line.decode(encoding) if decode else line
+            yield line
         buff = lines[0] if cur_pos else empty
     if buff:
-        yield buff.decode(encoding) if decode else buff
+        yield buff
 
 
 
