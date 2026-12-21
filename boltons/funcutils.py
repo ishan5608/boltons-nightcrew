@@ -230,8 +230,20 @@ def partial_ordering(cls):
     >>> c > a
     False
     """
-    def __lt__(self, other): return self <= other and not self >= other
-    def __gt__(self, other): return self >= other and not self <= other
+    def __lt__(self, other):
+        le = self <= other
+        if le:
+            ge = self >= other
+            return not ge
+        return le
+
+    def __gt__(self, other):
+        ge = self >= other
+        if ge:
+            le = self <= other
+            return not le
+        return ge
+
     def __eq__(self, other): return self >= other and self <= other
 
     if not hasattr(cls, '__lt__'): cls.__lt__ = __lt__
