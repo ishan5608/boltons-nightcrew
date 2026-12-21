@@ -60,4 +60,3 @@ def deprecate_module_member(mod_name, name, message):
     if not isinstance(module, DeprecatableModule):
         sys.modules[mod_name] = module = DeprecatableModule(module)
     module._deprecated_members[name] = message
-    return
