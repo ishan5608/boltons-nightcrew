@@ -112,32 +112,14 @@ class mbox_readonlydir(mailbox.mbox):
             new_toc = {}
             self._pre_mailbox_hook(new_file)
             for key in sorted(self._toc.keys()):
-                start, stop = self._toc[key]
-                self._file.seek(start)
-                self._pre_message_hook(new_file)
-                new_start = new_file.tell()
-                while True:
-                    buffer = self._file.read(min(4096,
-                                                 stop - self._file.tell()))
-                    if buffer == '':
-                        break
-                    new_file.write(buffer)
-                new_toc[key] = (new_start, new_file.tell())
-                self._post_message_hook(new_file)
+                new_toc[key] = self._copy_message(key, new_file)
             self._file_length = new_file.tell()
 
             self._file.seek(0)
             new_file.seek(0)
 
             # Copy back our messages
-            if self._file_length <= self.maxmem:
-                self._file.write(new_file.read())
-            else:
-                while True:
-                    buffer = new_file.read(4096)
-                    if not buffer:
-                        break
-                    self._file.write(buffer)
+            self._copy_back(new_file)
 
             # Delete the rest.
             self._file.truncate()
@@ -148,3 +130,32 @@ class mbox_readonlydir(mailbox.mbox):
         self._pending_sync = False
         if self._locked:
             mailbox._lock_file(self._file, dotlock=False)
+
+    def _copy_message(self, key, new_file):
+        """Copy the message at *key* into *new_file*, returning its new
+        (start, stop) offsets."""
+        start, stop = self._toc[key]
+        self._file.seek(start)
+        self._pre_message_hook(new_file)
+        new_start = new_file.tell()
+        while True:
+            buffer = self._file.read(min(4096,
+                                         stop - self._file.tell()))
+            if buffer == '':
+                break
+            new_file.write(buffer)
+        new_stop = new_file.tell()
+        self._post_message_hook(new_file)
+        return (new_start, new_stop)
+
+    def _copy_back(self, new_file):
+        """Write the contents of *new_file* back into the mailbox file,
+        incrementally if larger than ``maxmem``."""
+        if self._file_length <= self.maxmem:
+            self._file.write(new_file.read())
+            return
+        while True:
+            buffer = new_file.read(4096)
+            if not buffer:
+                break
+            self._file.write(buffer)
