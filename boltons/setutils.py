@@ -655,7 +655,7 @@ class _ComplementSet:
 
     def __contains__(self, item):
         if self._included is None:
-            return not item in self._excluded
+            return item not in self._excluded
         return item in self._included
 
     def add(self, item):
