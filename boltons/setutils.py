@@ -959,7 +959,7 @@ class _ComplementSet:
 
     def difference_update(self, other):
         try:
-            self -= other
+            operator.isub(self, other)  # mutates self in place
         except NotImplementedError:
             raise TypeError(_SET_OR_COMPLEMENT_MSG)
 
