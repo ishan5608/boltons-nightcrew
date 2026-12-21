@@ -451,11 +451,10 @@ class AtomicSaver:
         context manager, this method should be called explicitly
         before writing.
         """
-        if os.path.lexists(self.dest_path):
-            if not self.overwrite:
-                raise OSError(errno.EEXIST,
-                              'Overwrite disabled and file already exists',
-                              self.dest_path)
+        if os.path.lexists(self.dest_path) and not self.overwrite:
+            raise OSError(errno.EEXIST,
+                          'Overwrite disabled and file already exists',
+                          self.dest_path)
         if self.overwrite_part and os.path.lexists(self.part_path):
             os.unlink(self.part_path)
         self._open_part_file()
