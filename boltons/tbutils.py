@@ -195,7 +195,7 @@ class _DeferredLine:
         return (self.lineno, self.filename) == (other.lineno, other.filename)
 
     def __ne__(self, other):
-        return not self == other
+        return (self.lineno, self.filename) != (other.lineno, other.filename)
 
     def __str__(self):
         ret = getattr(self, '_line', None)
