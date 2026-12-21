@@ -430,7 +430,6 @@ class AtomicSaver:
             except OSError:
                 self.part_file.close()
                 raise
-        return
 
     def setup(self):
         """Called on context manager entry (the :keyword:`with` statement),
@@ -453,7 +452,6 @@ class AtomicSaver:
         if self.overwrite_part and os.path.lexists(self.part_path):
             os.unlink(self.part_path)
         self._open_part_file()
-        return
 
     def __enter__(self):
         self.setup()
@@ -481,7 +479,6 @@ class AtomicSaver:
                     os.unlink(self.part_path)
                 except Exception:
                     pass  # avoid masking original error
-        return
 
 
 def iter_find_files(directory, patterns, ignored=None, include_dirs=False, max_depth=None):
@@ -534,7 +531,6 @@ def iter_find_files(directory, patterns, ignored=None, include_dirs=False, max_d
                 yield filename
         for filename in _iter_matching(root, files, pats_re, ign_re, ignored):
             yield filename
-    return
 
 
 def _compile_globs(patterns):
@@ -684,7 +680,7 @@ class DummyFile:
         return self.flush()
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        return
+        pass  # nothing to clean up; exceptions propagate
 
 
 def rotate_file(filename, *, keep: int = 5):
@@ -719,5 +715,3 @@ def rotate_file(filename, *, keep: int = 5):
         if not os.path.exists(orig_name):
             continue
         os.rename(orig_name, kept_name)
-
-    return
