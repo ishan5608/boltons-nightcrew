@@ -265,7 +265,7 @@ def rstrip_iter(iterable, strip_value=None):
     iterator = iter(iterable)
     for i in iterator:
         if i == strip_value:
-            cache = list()
+            cache = []
             cache.append(i)
             broken = False
             for item in iterator:
