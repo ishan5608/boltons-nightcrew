@@ -579,12 +579,11 @@ class BufferedSocket:
         method. After calling this method, future socket operations
         will raise :exc:`socket.error`.
         """
-        with self._recv_lock:
-            with self._send_lock:
-                self.rbuf = b''
-                self.rbuf_unconsumed = self.rbuf
-                self.sbuf[:] = []
-                self.sock.close()
+        with self._recv_lock, self._send_lock:
+            self.rbuf = b''
+            self.rbuf_unconsumed = self.rbuf
+            self.sbuf[:] = []
+            self.sock.close()
 
     def shutdown(self, how):
         """Convenience method which passes through to the wrapped socket's
@@ -597,9 +596,8 @@ class BufferedSocket:
 
         .. _an issue: https://github.com/mahmoud/boltons/issues
         """
-        with self._recv_lock:
-            with self._send_lock:
-                self.sock.shutdown(how)
+        with self._recv_lock, self._send_lock:
+            self.sock.shutdown(how)
 
     # end BufferedSocket
 
