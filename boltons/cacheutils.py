@@ -711,7 +711,6 @@ class ThresholdCounter:
             self._count_map = {k: v for k, v in self._count_map.items()
                                     if sum(v) > self._cur_bucket}
             self._cur_bucket += 1
-        return
 
     def elements(self):
         """Return an iterator of all the common elements tracked by the
