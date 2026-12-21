@@ -164,8 +164,7 @@ def split_iter(src, sep=None, maxsplit=None):
         return
 
     sep_func = _make_sep_func(sep)
-    for group in _split_groups(src, sep_func, maxsplit, sep is None):
-        yield group
+    yield from _split_groups(src, sep_func, maxsplit, sep is None)
     return
 
 
