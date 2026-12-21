@@ -722,6 +722,36 @@ def test_omd_misc_api():
     assert list(omd.viewitems()) == [('a', 2), ('b', 4), ('c', 5)]
 
 
+def test_omd_init_kwargs_getlist_sorted():
+    omd = OMD([('b', 2)], a=1)
+    assert omd.items(multi=True) == [('b', 2), ('a', 1)]
+    assert omd.getlist('z') == []
+    assert omd.sorted().items(multi=True) == [('a', 1), ('b', 2)]
+
+
+def _exercise_fast_iter_removal(omd_type):
+    omd = omd_type([('a', 1), ('b', 2), ('b', 3), ('c', 4), ('a', 5)])
+    snapshots = []
+    for key in ['b', 'a', 'c', 'b']:
+        omd.poplast(key)
+        snapshots.append((omd.items(multi=True), omd.keys(), list(reversed(omd))))
+    omd = omd_type([('x', 1), ('y', 2), ('y', 3), ('z', 4), ('x', 5), ('y', 6)])
+    for key in ['y', 'x', 'z']:
+        omd.popall(key)
+        snapshots.append((omd.items(multi=True), omd.keys(), list(reversed(omd))))
+    for pop_name in ['poplast', 'popall']:
+        omd = omd_type([('a', 1), ('a', 2), ('b', 3)])
+        getattr(omd, pop_name)('b')
+        snapshots.append((omd.items(multi=True), omd.keys(), list(reversed(omd))))
+    return snapshots
+
+
+def test_fast_iter_omd_removal_matches_omd():
+    from boltons.dictutils import FastIterOrderedMultiDict
+    fast = _exercise_fast_iter_removal(FastIterOrderedMultiDict)
+    assert fast == _exercise_fast_iter_removal(OMD)
+
+
 def test_omd_sortedvalues():
     omd = OMD([('a', 3), ('b', 1), ('a', 1), ('a', 2)])
     ret = omd.sortedvalues(reverse=True)
