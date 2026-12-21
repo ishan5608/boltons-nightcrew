@@ -826,7 +826,7 @@ class URL:
 
     def __eq__(self, other):
         for attr in self._cmp_attrs:
-            if not getattr(self, attr) == getattr(other, attr, None):
+            if getattr(self, attr) != getattr(other, attr, None):
                 return False
         return True
 
