@@ -503,8 +503,8 @@ class URL:
         self.family = ud['family']
         self.host = self._decode_host(ud['host'])
         self.port = ud['port']
-        self.path_parts = tuple([unquote(p) if '%' in p else p for p
-                                 in (ud['path'] or _e).split('/')])
+        self.path_parts = tuple(unquote(p) if '%' in p else p for p
+                                in (ud['path'] or _e).split('/'))
         self._query = ud['query'] or _e
         self.fragment = self._unquote_part(ud['fragment'])
         # TODO: possibly use None as marker for empty vs missing
@@ -598,8 +598,8 @@ class URL:
 
     @path.setter
     def path(self, path_text):
-        self.path_parts = tuple([unquote(p) if '%' in p else p
-                                 for p in to_unicode(path_text).split('/')])
+        self.path_parts = tuple(unquote(p) if '%' in p else p
+                                for p in to_unicode(path_text).split('/'))
         return
 
     @property
