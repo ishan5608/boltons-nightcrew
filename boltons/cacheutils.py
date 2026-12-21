@@ -75,9 +75,12 @@ except Exception:
     class RLock:
         'Dummy reentrant lock for builds without threads'
         def __enter__(self):
+            # Intentionally a no-op: without threads there is nothing to lock.
             pass
 
         def __exit__(self, exctype, excinst, exctb):
+            # Intentionally a no-op: there is no lock to release, and
+            # returning None lets any exception propagate normally.
             pass
 
 try:
