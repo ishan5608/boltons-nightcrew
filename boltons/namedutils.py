@@ -216,11 +216,11 @@ def namedtuple(typename, field_names, verbose=False, rename=False):
 
     # Execute the template string in a temporary namespace and support
     # tracing utilities by setting a value for frame.f_globals['__name__']
-    namespace = dict(_itemgetter=_itemgetter,
-                     __name__='namedtuple_%s' % typename,
-                     OrderedDict=OrderedDict,
-                     _property=property,
-                     _tuple=tuple)
+    namespace = {'_itemgetter': _itemgetter,
+                 '__name__': 'namedtuple_%s' % typename,
+                 'OrderedDict': OrderedDict,
+                 '_property': property,
+                 '_tuple': tuple}
     try:
         exec(class_definition, namespace)
     except SyntaxError as e:
@@ -355,12 +355,12 @@ def namedlist(typename, field_names, verbose=False, rename=False):
 
     # Execute the template string in a temporary namespace and support
     # tracing utilities by setting a value for frame.f_globals['__name__']
-    namespace = dict(_itemgetter=_itemgetter,
-                     _itemsetter=_itemsetter,
-                     __name__='namedlist_%s' % typename,
-                     OrderedDict=OrderedDict,
-                     _property=property,
-                     _list=list)
+    namespace = {'_itemgetter': _itemgetter,
+                 '_itemsetter': _itemsetter,
+                 '__name__': 'namedlist_%s' % typename,
+                 'OrderedDict': OrderedDict,
+                 '_property': property,
+                 '_list': list}
     try:
         exec(class_definition, namespace)
     except SyntaxError as e:
