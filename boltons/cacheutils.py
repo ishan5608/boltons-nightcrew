@@ -156,7 +156,6 @@ class LRI(dict):
         for (key, val) in self._get_flattened_ll():
             print(key, val)
         print('***')
-        return
 
     def _get_flattened_ll(self):
         flattened_list = []
@@ -233,7 +232,6 @@ class LRI(dict):
             else:
                 link[VALUE] = value
             super().__setitem__(key, value)
-        return
 
     def __getitem__(self, key):
         with self._lock:
@@ -313,7 +311,6 @@ class LRI(dict):
                         setitem(k, v)
             for k in F:
                 setitem(k, F[k])
-            return
 
     def __ior__(self, other):
         self.update(other)
