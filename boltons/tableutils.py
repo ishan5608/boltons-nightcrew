@@ -544,7 +544,6 @@ class Table:
 
     def _add_vertical_html_lines(self, lines, headers, max_depth):
         esc = self.get_cell_html
-        new_depth = max_depth - 1 if max_depth > 1 else max_depth
         tr, th, _th = self._html_tr, self._html_th, self._html_th_close
         td, _tdtd = self._html_td, self._html_td_close + self._html_td
         _td_tr = self._html_td_close + self._html_tr_close
