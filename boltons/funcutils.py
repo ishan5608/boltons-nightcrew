@@ -607,7 +607,7 @@ def update_wrapper(wrapper, func, injected=None, expected=None, build_from=None,
     else:
         fb.body = 'return _call(%s)' % invocation_str
 
-    execdict = dict(_call=wrapper, _func=func)
+    execdict = {'_call': wrapper, '_func': func}
     fully_wrapped = fb.get_func(execdict, with_dict=update_dict)
 
     _set_wrapped_ref(fully_wrapped, func, hide_wrapped)
