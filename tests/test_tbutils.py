@@ -2,12 +2,30 @@ import json
 import sys
 from io import StringIO
 
+import pytest
+
 from boltons.tbutils import (TracebackInfo,
                              ExceptionInfo,
+                             Callpoint,
                              print_exception,
                              fix_print_exception,
+                             format_exception_only,
                              ContextualCallpoint,
-                             ContextualExceptionInfo)
+                             ContextualExceptionInfo,
+                             ParsedException,
+                             _DeferredLine)
+
+
+class _CustomError(Exception):
+    pass
+
+
+class _Unprintable:
+    def __repr__(self):
+        raise RuntimeError('no repr')
+
+    def __str__(self):
+        raise RuntimeError('no str')
 
 
 
@@ -102,3 +120,129 @@ def test_contextual():
     assert len(ctx_ei_lines) == 10
     assert "Exception('func_a exception')" in ctx_ei_str
     assert ctx_ei.tb_info.frames[2].local_reprs['b'] == '2'
+
+
+def test_callpoint_empty_repr_and_deferred_line_eq():
+    assert repr(Callpoint(None, None, None, None, None)).startswith('<')
+    dl1 = _DeferredLine(__file__, 1)
+    assert dl1 == _DeferredLine(__file__, 1)
+    assert dl1 != _DeferredLine(__file__, 2)
+    assert str(dl1) == 'import json'
+    assert repr(dl1) == repr('import json')
+    assert len(dl1) == len('import json')
+    assert Callpoint.__new__(Callpoint).to_dict() == {}
+
+
+def test_traceback_info_from_frame():
+    tbi = TracebackInfo.from_frame()
+    assert tbi.frames[-1].func_name == 'test_traceback_info_from_frame'
+    assert len(TracebackInfo.from_frame(limit=2)) == 2
+    assert len(list(iter(tbi))) == len(tbi)
+    assert repr(tbi).startswith('<TracebackInfo frames=')
+    assert 'last=' in repr(tbi)
+    assert repr(TracebackInfo([])) == '<TracebackInfo frames=0>'
+
+    tbi_dict = tbi.to_dict()
+    assert len(tbi_dict['frames']) == len(tbi)
+    assert TracebackInfo.from_dict(tbi_dict).frames == tbi_dict['frames']
+
+
+def test_traceback_info_no_exception():
+    with pytest.raises(ValueError):
+        TracebackInfo.from_traceback()
+
+
+def test_exception_info_custom_type():
+    try:
+        raise _CustomError('custom msg')
+    except _CustomError:
+        exc_info = ExceptionInfo.from_current()
+
+    assert exc_info.exc_type.endswith('._CustomError')
+    assert exc_info.exc_type != '_CustomError'
+    assert exc_info.get_formatted_exception_only() == (
+        exc_info.exc_type + ': custom msg')
+    exc_dict = exc_info.to_dict()
+    assert exc_dict['exc_msg'] == 'custom msg'
+    assert exc_dict['exc_tb'] == exc_info.tb_info.to_dict()
+    json.dumps(exc_dict)
+
+    exc_repr = repr(exc_info)
+    assert exc_repr.startswith('<ExceptionInfo [')
+    assert '(1 frames, last=' in exc_repr
+
+    no_tb_repr = repr(ExceptionInfo('ValueError', 'oops', None))
+    assert no_tb_repr == '<ExceptionInfo [ValueError: oops] (0 frames)>'
+
+
+def test_contextual_callpoint_unprintable_and_trimming():
+    cp = ContextualCallpoint('mod', 'mod.py', 'func', 10, 0,
+                             pre_lines=['', 'before'],
+                             post_lines=['after', ''])
+    cp._populate_local_reprs({'bad': _Unprintable(), 'good': 1})
+    assert cp.local_reprs == {'bad': '<unprintable _Unprintable object>',
+                              'good': '1'}
+
+    cp_dict = cp.to_dict()
+    assert cp_dict['pre_lines'] == [{'lineno': 9, 'line': 'before'}]
+    assert cp_dict['post_lines'] == [{'lineno': 10, 'line': 'after'}]
+
+
+def test_format_exception_only():
+    assert format_exception_only(None, None) == ['None\n']
+    assert format_exception_only(ValueError, ValueError('')) == ['ValueError\n']
+    assert format_exception_only(ValueError, _Unprintable()) == [
+        'ValueError: <unprintable _Unprintable object>\n']
+
+    custom_lines = format_exception_only(_CustomError, _CustomError('x'))
+    assert len(custom_lines) == 1
+    assert custom_lines[0].endswith('._CustomError: x\n')
+
+    syn_err = SyntaxError('bad syntax', ('fake.py', 3, 4, 'x = = 1\n'))
+    syn_lines = format_exception_only(SyntaxError, syn_err)
+    assert syn_lines[0] == '  File "fake.py", line 3\n'
+    assert syn_lines[1] == '    x = = 1\n'
+    assert syn_lines[2].endswith('^\n')
+    assert syn_lines[-1] == 'SyntaxError: bad syntax\n'
+
+    bare_syn_lines = format_exception_only(SyntaxError, SyntaxError())
+    assert bare_syn_lines[0] == '  File "<string>", line None\n'
+    assert bare_syn_lines[-1] == 'SyntaxError: <no detail available>\n'
+
+
+def test_print_exception_default_file():
+    fake_stderr = StringIO()
+    sys.stderr = fake_stderr
+    try:
+        print_exception(ValueError, ValueError('no tb'), None)
+    finally:
+        sys.stderr = sys.__stderr__
+    assert fake_stderr.getvalue() == 'ValueError: no tb\n'
+
+
+def test_parsed_exception_edge_cases():
+    empty = ParsedException('ValueError', 'oops')
+    assert empty.source_file is None
+    assert empty.to_dict() == {'exc_type': 'ValueError',
+                               'exc_msg': 'oops', 'frames': []}
+
+    with pytest.raises(ValueError):
+        ParsedException.from_string('not a traceback')
+
+    truncated = ParsedException.from_string(
+        b'Traceback (most recent call last):\n'
+        b'  File "a.py", line 1, in f\n'
+        b'Exception ignored in: <function f>\n'
+        b'Exception ignored')
+    assert truncated.source_file == 'a.py'
+    assert truncated.frames[0]['source_line'] == ''
+
+    syn_parsed = ParsedException.from_string(
+        '  File "x.py", line 1\n'
+        '    x = = 1\n'
+        '      ^\n'
+        'SyntaxError: invalid syntax')
+    assert syn_parsed.exc_type == 'SyntaxError'
+    assert syn_parsed.exc_msg == 'invalid syntax'
+    assert syn_parsed.frames[0]['filepath'] == 'x.py'
+    assert syn_parsed.frames[0]['source_line'] == 'x = = 1'
