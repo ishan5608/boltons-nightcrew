@@ -96,7 +96,22 @@ def dt_to_timestamp(dt):
 
 
 _NONDIGIT_RE = re.compile(r'\D')
-_ISO_TZ_RE = re.compile(r'(Z|[+-]\d{2}:?\d{2}(?::?\d{2}(?:\.\d+)?)?)$')
+_ISO_UTC_RE = re.compile(r'Z$')
+# Group 1 is the optional seconds, group 2 the optional fraction; a
+# fraction is only valid after seconds (see _search_iso_tz).
+_ISO_TZ_RE = re.compile(r'[+-]\d\d:?\d\d(:?\d\d)?(\.\d+)?$')
+
+
+def _search_iso_tz(iso_str):
+    """Return the match for a trailing ISO 8601 timezone suffix
+    (``Z`` or ``[+-]HH[:]MM[[:]SS[.ffffff]]``), or None."""
+    utc_match = _ISO_UTC_RE.search(iso_str)
+    if utc_match:
+        return utc_match
+    tz_match = _ISO_TZ_RE.search(iso_str)
+    if tz_match and tz_match.group(2) and not tz_match.group(1):
+        return None
+    return tz_match
 
 
 def isoparse(iso_str):
@@ -136,10 +151,10 @@ def isoparse(iso_str):
 
     """
     tzinfo = None
-    tz_match = _ISO_TZ_RE.search(iso_str)
+    tz_match = _search_iso_tz(iso_str)
     if tz_match:
         iso_str = iso_str[:tz_match.start()]
-        tz = tz_match.group(1)
+        tz = tz_match.group(0)
         if tz == 'Z':
             tzinfo = timezone.utc
         else:
