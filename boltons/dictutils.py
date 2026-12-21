@@ -284,35 +284,35 @@ class OrderedMultiDict(dict):
         """
         return cls([(k, default) for k in keys])
 
-    def update(self, E, **F):
+    def update(self, other, **F):
         """Add items from a dictionary or iterable (and/or keyword arguments),
         overwriting values under an existing key. See
         :meth:`dict.update` for more details.
         """
-        # E and F are throwback names to the dict() __doc__
-        if E is self:
+        # F is a throwback name to the dict() __doc__
+        if other is self:
             return
-        if isinstance(E, OrderedMultiDict):
-            self._update_from_omd(E)
-        elif callable(getattr(E, 'keys', None)):
-            for k in E.keys():
-                self[k] = E[k]
+        if isinstance(other, OrderedMultiDict):
+            self._update_from_omd(other)
+        elif callable(getattr(other, 'keys', None)):
+            for k in other.keys():
+                self[k] = other[k]
         else:
-            self._update_from_pairs(E)
+            self._update_from_pairs(other)
         for k in F:
             self[k] = F[k]
         return
 
-    def _update_from_omd(self, E):
-        for k in E:
+    def _update_from_omd(self, other):
+        for k in other:
             if k in self:
                 del self[k]
-        for k, v in E.iteritems(multi=True):
+        for k, v in other.iteritems(multi=True):
             self.add(k, v)
 
-    def _update_from_pairs(self, E):
+    def _update_from_pairs(self, other):
         seen = set()
-        for k, v in E:
+        for k, v in other:
             if k not in seen:
                 if k in self:
                     del self[k]
