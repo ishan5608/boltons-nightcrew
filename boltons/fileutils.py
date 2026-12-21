@@ -50,6 +50,7 @@ __all__ = ['mkdir_p', 'atomic_save', 'AtomicSaver', 'FilePerms',
 FULL_PERMS = 0o777
 RW_PERMS = 438
 _SINGLE_FULL_PERM = 7
+_CLOSED_FILE_ERR = 'I/O operation on a closed file'
 
 
 def mkdir_p(path):
@@ -645,7 +646,7 @@ class DummyFile:
 
     def flush(self):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def next(self):
@@ -653,42 +654,42 @@ class DummyFile:
 
     def read(self, size=0):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return ''
 
     def readline(self, size=0):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return ''
 
     def readlines(self, size=0):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return []
 
     def seek(self):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def tell(self):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return 0
 
     def truncate(self):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def write(self, string):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def writelines(self, list_of_strings):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def __next__(self):
@@ -696,7 +697,7 @@ class DummyFile:
 
     def __enter__(self):
         if self.closed:
-            raise ValueError('I/O operation on a closed file')
+            raise ValueError(_CLOSED_FILE_ERR)
         return
 
     def __exit__(self, exc_type, exc_val, exc_tb):
