@@ -381,8 +381,6 @@ def register_scheme(text, uses_netloc=None, default_port=None):
     elif uses_netloc is not None:
         raise ValueError('uses_netloc expected True, False, or None')
 
-    return
-
 
 def resolve_path_parts(path_parts):
     """Normalize the URL path by resolving segments of '.' and '..',
