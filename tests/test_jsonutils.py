@@ -146,3 +146,52 @@ def test_jsonl_iterator_text_cur_byte_pos(tmp_path):
         assert next(jsonl_iter) == {'1': 1}
         assert jsonl_iter.cur_byte_pos == len('{"1": 1}\n')
         assert list(jsonl_iter) == [{'2': 2}]
+
+
+def test_jsonutils_print_progress(capsys):
+    from boltons.jsonutils import _print_progress
+    _print_progress(99)
+    assert capsys.readouterr().out == ''
+    _print_progress(100)
+    assert capsys.readouterr().out == '.100\n'
+    _print_progress(10000)
+    assert capsys.readouterr().out == '.'
+
+
+def test_jsonutils_check_file(tmp_path, capsys):
+    from boltons.jsonutils import _check_file
+    good = tmp_path / 'good.jsonl'
+    good.write_bytes(b'{"a": 1}\n{"b": 2}\n')
+    assert _check_file(str(good), 5, True) == (7, True)
+    bad = tmp_path / 'bad.jsonl'
+    bad.write_bytes(b'{"a": 1}\nnot json\n')
+    assert _check_file(str(bad), 0, False) == (1, False)
+    assert 'error reading object #2' in capsys.readouterr().out
+
+
+def test_jsonutils_main(tmp_path, capsys, monkeypatch):
+    from boltons.jsonutils import _main
+    good = tmp_path / 'good.jsonl'
+    good.write_bytes(b'{"a": 1}\n{"b": 2}\n')
+    bad = tmp_path / 'bad.jsonl'
+    bad.write_bytes(b'nope\n')
+
+    monkeypatch.setattr('sys.argv', ['jsonutils', '--help'])
+    _main()
+    assert 'basic validation' in capsys.readouterr().out
+
+    monkeypatch.setattr('sys.argv', ['jsonutils', '-v', str(good), str(good)])
+    _main()
+    out = capsys.readouterr().out
+    assert 'files checked: 2' in out
+    assert 'objects loaded: 4' in out
+
+    monkeypatch.setattr('sys.argv', ['jsonutils', '-v', str(bad), str(good)])
+    _main()
+    out = capsys.readouterr().out
+    assert 'error reading object #1' in out
+    assert 'files checked' not in out
+
+    monkeypatch.setattr('sys.argv', ['jsonutils', str(good)])
+    _main()
+    assert capsys.readouterr().out == ''

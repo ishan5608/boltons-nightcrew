@@ -234,42 +234,57 @@ class JSONLIterator:
     __next__ = next
 
 
-if __name__ == '__main__':
-    def _main():
-        import sys
-        if '-h' in sys.argv or '--help' in sys.argv:
-            print('loads one or more JSON Line files for basic validation.')
-            return
-        verbose = False
-        if '-v' in sys.argv or '--verbose' in sys.argv:
-            verbose = True
-        file_count, obj_count = 0, 0
-        filenames = sys.argv[1:]
-        for filename in filenames:
-            if filename in ('-h', '--help', '-v', '--verbose'):
-                continue
-            file_count += 1
-            with open(filename, 'rb') as file_obj:
-                iterator = JSONLIterator(file_obj)
-                cur_obj_count = 0
-                while 1:
-                    try:
-                        next(iterator)
-                    except ValueError:
-                        print('error reading object #%s around byte %s in %s'
-                              % (cur_obj_count + 1, iterator.cur_byte_pos, filename))
-                        return
-                    except StopIteration:
-                        break
-                    obj_count += 1
-                    cur_obj_count += 1
-                    if verbose and obj_count and obj_count % 100 == 0:
-                        sys.stdout.write('.')
-                        if obj_count % 10000:
-                            sys.stdout.write('%s\n' % obj_count)
-        if verbose:
-            print('files checked: %s' % file_count)
-            print('objects loaded: %s' % obj_count)
-        return
+def _print_progress(obj_count):
+    import sys
+    if obj_count % 100 == 0:
+        sys.stdout.write('.')
+        if obj_count % 10000:
+            sys.stdout.write('%s\n' % obj_count)
 
+
+def _check_file(filename, obj_count, verbose):
+    """Load every object in *filename*. Returns the updated total
+    object count and whether the file was read without error."""
+    with open(filename, 'rb') as file_obj:
+        iterator = JSONLIterator(file_obj)
+        cur_obj_count = 0
+        while 1:
+            try:
+                next(iterator)
+            except ValueError:
+                print('error reading object #%s around byte %s in %s'
+                      % (cur_obj_count + 1, iterator.cur_byte_pos, filename))
+                return obj_count, False
+            except StopIteration:
+                return obj_count, True
+            obj_count += 1
+            cur_obj_count += 1
+            if verbose:
+                _print_progress(obj_count)
+
+
+def _main():
+    import sys
+    if '-h' in sys.argv or '--help' in sys.argv:
+        print('loads one or more JSON Line files for basic validation.')
+        return
+    verbose = False
+    if '-v' in sys.argv or '--verbose' in sys.argv:
+        verbose = True
+    file_count, obj_count = 0, 0
+    filenames = sys.argv[1:]
+    for filename in filenames:
+        if filename in ('-h', '--help', '-v', '--verbose'):
+            continue
+        file_count += 1
+        obj_count, ok = _check_file(filename, obj_count, verbose)
+        if not ok:
+            return
+    if verbose:
+        print('files checked: %s' % file_count)
+        print('objects loaded: %s' % obj_count)
+    return
+
+
+if __name__ == '__main__':
     _main()
