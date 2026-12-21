@@ -289,16 +289,17 @@ class OrderedMultiDict(dict):
         overwriting values under an existing key. See
         :meth:`dict.update` for more details.
         """
-        # E and F are throwback names to the dict() __doc__
-        if E is self:
+        other = E  # E is public API (callers can pass E=...): keep its name
+        # F is a throwback name to the dict() __doc__
+        if other is self:
             return
-        if isinstance(E, OrderedMultiDict):
-            self._update_from_omd(E)
-        elif callable(getattr(E, 'keys', None)):
-            for k in E.keys():
-                self[k] = E[k]
+        if isinstance(other, OrderedMultiDict):
+            self._update_from_omd(other)
+        elif callable(getattr(other, 'keys', None)):
+            for k in other.keys():
+                self[k] = other[k]
         else:
-            self._update_from_pairs(E)
+            self._update_from_pairs(other)
         for k in F:
             self[k] = F[k]
 
