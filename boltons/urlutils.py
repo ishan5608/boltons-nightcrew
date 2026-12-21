@@ -394,7 +394,8 @@ def resolve_path_parts(path_parts):
 
     for part in path_parts:
         if part == '.':
-            pass
+            # current-directory segments are dropped from the result
+            continue
         elif part == '..':
             if ret and (len(ret) > 1 or ret[0]):  # prevent unrooting
                 ret.pop()
