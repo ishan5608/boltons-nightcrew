@@ -796,10 +796,10 @@ class URL:
         if authority:
             _add('//')
             _add(authority)
-        elif (scheme and path[:2] != '//' and self.uses_netloc):
+        elif (scheme and not path.startswith('//') and self.uses_netloc):
             _add('//')
         if path:
-            if scheme and authority and path[:1] != '/':
+            if scheme and authority and not path.startswith('/'):
                 _add('/')
                 # TODO: i think this is here because relative paths
                 # with absolute authorities = undefined
