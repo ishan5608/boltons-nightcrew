@@ -156,41 +156,58 @@ def split_iter(src, sep=None, maxsplit=None):
     if not is_iterable(src):
         raise TypeError('expected an iterable')
 
-    if maxsplit is not None:
-        maxsplit = int(maxsplit)
-        if maxsplit < 0:
-            maxsplit = None
-        elif maxsplit == 0:
-            yield list(src)
-            return
+    maxsplit = _normalize_maxsplit(maxsplit)
+    if maxsplit == 0:
+        yield list(src)
+        return
 
+    sep_func = _make_sep_func(sep)
+    for group in _split_groups(src, sep_func, maxsplit, sep is None):
+        yield group
+    return
+
+
+def _normalize_maxsplit(maxsplit):
+    """Converts *maxsplit* to an int, mapping negative values to None."""
+    if maxsplit is None:
+        return None
+    maxsplit = int(maxsplit)
+    if maxsplit < 0:
+        return None
+    return maxsplit
+
+
+def _make_sep_func(sep):
+    """Builds a predicate from a callable, iterable or single-value *sep*."""
     if callable(sep):
-        sep_func = sep
-    elif not is_scalar(sep):
-        sep = frozenset(sep)
-        def sep_func(x): return x in sep
-    else:
-        def sep_func(x): return x == sep
+        return sep
+    if not is_scalar(sep):
+        sep_set = frozenset(sep)
+        return lambda x: x in sep_set
+    return lambda x: x == sep
 
+
+def _split_groups(src, sep_func, maxsplit, group_seps):
+    """Yields lists of non-separator values from *src*. If *group_seps*
+    is true, contiguous separators are grouped like :meth:`str.split`.
+    """
     cur_group = []
     split_count = 0
     for s in src:
-        if maxsplit is not None and split_count >= maxsplit:
-            def sep_func(x): return False
-        if sep_func(s):
-            if sep is None and not cur_group:
-                # If sep is none, str.split() "groups" separators
-                # check the str.split() docs for more info
-                continue
+        splitting = maxsplit is None or split_count < maxsplit
+        if not (splitting and sep_func(s)):
+            cur_group.append(s)
+        elif group_seps and not cur_group:
+            # If sep is none, str.split() "groups" separators
+            # check the str.split() docs for more info
+            continue
+        else:
             split_count += 1
             yield cur_group
             cur_group = []
-        else:
-            cur_group.append(s)
 
-    if cur_group or sep is not None:
+    if cur_group or not group_seps:
         yield cur_group
-    return
 
 
 def lstrip(iterable, strip_value=None):
