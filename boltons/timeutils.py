@@ -467,7 +467,6 @@ def daterange(start, stop, step=1, inclusive=False):
             # rather than iterate forever. finished() above yields the
             # same result for plain overshoot.
             return
-    return
 
 
 # Timezone support (brought in from tzutils)
