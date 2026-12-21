@@ -50,6 +50,7 @@ from tempfile import TemporaryFile
 from itertools import zip_longest
 
 READ_CHUNK_SIZE = 21333
+NEGATIVE_SEEK_POSITION_MSG = "negative seek position"
 """
 Number of bytes to read at a time. The value is ~ 1/3rd of 64k which means that
 the value will easily fit in the L2 cache of most processors even if every
@@ -433,7 +434,7 @@ class SpooledStringIO(SpooledIOBase):
         # Seek to position from the start of the file
         if mode == os.SEEK_SET:
             if pos < 0:
-                raise ValueError("negative seek position")
+                raise ValueError(NEGATIVE_SEEK_POSITION_MSG)
             self.buffer.seek(0)
             self._traverse_codepoints(0, pos)
             self._tell = pos
@@ -442,7 +443,7 @@ class SpooledStringIO(SpooledIOBase):
             start_pos = self.tell()
             destination = start_pos + pos
             if destination < 0:
-                raise ValueError("negative seek position")
+                raise ValueError(NEGATIVE_SEEK_POSITION_MSG)
             if pos < 0:
                 # UTF-8 offsets count characters, so traverse from the start.
                 return self.seek(destination)
@@ -451,7 +452,7 @@ class SpooledStringIO(SpooledIOBase):
         elif mode == os.SEEK_END:
             dest_position = self.len + pos
             if dest_position < 0:
-                raise ValueError("negative seek position")
+                raise ValueError(NEGATIVE_SEEK_POSITION_MSG)
             return self.seek(dest_position)
         else:
             raise ValueError(
