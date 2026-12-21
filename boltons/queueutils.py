@@ -147,7 +147,7 @@ class BasePriorityQueue:
     def _cull(self, raise_exc=True):
         "Remove entries marked as removed by previous :meth:`remove` calls."
         while self._pq:
-            priority, count, task = self._pq[0]
+            priority, _, task = self._pq[0]
             if task is _REMOVED:
                 self._pop_entry(self._pq)
                 continue
