@@ -1,7 +1,9 @@
+import inspect
 import sys
 import pytest
 
-from boltons.dictutils import OMD, OneToOne, ManyToMany, FrozenDict, subdict, FrozenHashError
+from boltons.dictutils import (OMD, FastIterOrderedMultiDict, OneToOne, ManyToMany,
+                               FrozenDict, subdict, FrozenHashError)
 from boltons.urlutils import QueryParamDict
 
 
@@ -402,6 +404,14 @@ def test_update_parameter_names():
     omd = OMD()
     omd.update(E={'a': 1})
     assert omd.items(multi=True) == [('a', 1)]
+
+
+@pytest.mark.parametrize('method_name', ['update', 'update_extend'])
+@pytest.mark.parametrize('omd_type', [OMD, FastIterOrderedMultiDict])
+def test_update_signatures(omd_type, method_name):
+    # callers can pass E by keyword, and any other name collides with **F
+    sig = inspect.signature(getattr(omd_type, method_name))
+    assert list(sig.parameters) == ['self', 'E', 'F']
 
 
 ## END OMD TESTS
