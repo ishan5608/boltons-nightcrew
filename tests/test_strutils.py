@@ -443,3 +443,108 @@ def test_args2cmd_sep():
     assert strutils.args2cmd(['aa', 'bb']) == 'aa bb'
     assert strutils.args2cmd(['aa', 'bb'], sep='|') == 'aa|bb'
     assert strutils.args2cmd(['a a', 'bb'], sep='|') == '"a a"|bb'
+
+
+def test_slugify_ascii_and_unit_len():
+    assert strutils.slugify('Kurt Gödel', ascii=True) == b'kurt_goedel'
+    assert strutils.unit_len([1, 2], 'worry') == '2 worries'
+    assert strutils.unit_len([], 'worry') == 'No worries'
+
+
+def test_ordinalize_and_cardinalize():
+    assert strutils.ordinalize(11) == '11th'
+    assert strutils.ordinalize(2) == '2nd'
+    assert strutils.ordinalize(23) == '23rd'
+    assert strutils.ordinalize(1, ext_only=True) == 'st'
+    assert strutils.ordinalize('hi') == 'hi'
+    assert strutils.cardinalize('vowel', 1) == 'vowel'
+    assert strutils.cardinalize('Wish', 3) == 'Wishes'
+
+
+def test_singularize_branches():
+    assert strutils.singularize('') == ''
+    assert strutils.singularize('sheep') == 'sheep'
+    assert strutils.singularize('mice') == 'mouse'
+    assert strutils.singularize('dog') == 'dog'
+    assert strutils.singularize('ss') == 's'
+    assert strutils.singularize('Cities') == 'City'
+    assert strutils.singularize('Cats') == 'Cat'
+
+
+def test_pluralize_branches():
+    assert strutils.pluralize('') == ''
+    assert strutils.pluralize('mice') == 'mice'
+    assert strutils.pluralize('Mouse') == 'Mice'
+    assert strutils.pluralize('Day') == 'Days'
+    assert strutils.pluralize('CHURCH') == 'CHURCHES'
+    # mixed case that is neither lower, upper nor title
+    assert strutils.pluralize('iPhone') == 'iphones'
+
+
+def test_find_hashtags_and_a10n():
+    assert strutils.find_hashtags('#a b #c') == ['a', 'c']
+    assert strutils.a10n('ab') == 'ab'
+    assert strutils.a10n('internationalization') == 'i18n'
+
+
+def test_asciify_modes_and_is_ascii():
+    assert strutils.asciify('café', ignore=True) == b'cafe'
+    assert strutils.asciify('中') == b'?'
+    assert strutils.asciify('中', ignore=True) == b''
+    assert strutils.is_ascii('abc') is True
+    assert strutils.is_ascii('é') is False
+    assert strutils.is_ascii(b'abc') is True
+    assert strutils.is_ascii(b'\xff') is False
+    with pytest.raises(ValueError):
+        strutils.is_ascii(1)
+
+
+def test_deaccenter_dict():
+    d = strutils.DeaccenterDict()
+    assert d[ord('é')] == ord('e')
+    # no decomposition: maps to itself, and is cached
+    assert d[ord('a')] == ord('a')
+    assert ord('a') in d
+
+
+def test_html_text_extractor_refs():
+    extractor = strutils.HTMLTextExtractor()
+    extractor.handle_charref('x41')
+    extractor.handle_charref('66')
+    extractor.handle_entityref('amp')
+    extractor.handle_entityref('bogus')
+    assert extractor.get_text() == 'AB&&bogus;'
+
+
+def test_escape_shell_args():
+    args = ['', 'a b', 'c\\"d', 'e\\']
+    assert strutils.escape_shell_args(args, style='sh') == strutils.args2sh(args)
+    assert strutils.escape_shell_args(args, style='cmd') == strutils.args2cmd(args)
+    assert strutils.args2sh(['', 'a']) == "'' a"
+    assert strutils.args2cmd(['', 'c\\"d', 'e\\']) == '"" c\\\\\\"d e\\'
+    assert strutils.escape_shell_args(['a']) == 'a'
+    with pytest.raises(ValueError):
+        strutils.escape_shell_args(['a'], style='bogus')
+
+
+def test_complement_and_int_ranges():
+    assert strutils.complement_int_list('1,3,5-8') == '0,2,4'
+    assert strutils.complement_int_list('') == ''
+    assert strutils.complement_int_list('1,3', range_end=5) == '0,2,4'
+    assert strutils.int_ranges_from_int_list('1,3,5-8') == ((1, 1), (3, 3), (5, 8))
+    assert strutils.int_ranges_from_int_list('') == ()
+
+
+def test_unwrap_text_and_removeprefix():
+    text = 'a\n b \n\nc'
+    assert strutils.unwrap_text(text) == 'a b\n\nc'
+    assert strutils.unwrap_text(text, ending=None) == ['a b', 'c']
+    assert strutils.removeprefix('abc', 'ab') == 'c'
+    assert strutils.removeprefix('abc', 'x') == 'abc'
+
+
+def test_ellipsize_strips_punctuation_to_start():
+    # a comma before the cut is trimmed
+    assert strutils.ellipsize('hello, world foo bar', 12) == 'hello…'
+    # trimming consumes everything: fall back to a hard cut
+    assert strutils.ellipsize('. abcdefgh', 5) == '. ab…'
