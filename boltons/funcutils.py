@@ -919,7 +919,6 @@ class FunctionBuilder:
         """
         if execdict is None:
             execdict = {}
-        body = self.body or self._default_body
 
         tmpl = 'def {name}{sig_str}:'
         tmpl += '\n{body}'
