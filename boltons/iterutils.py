@@ -1545,11 +1545,6 @@ def research(root, query=lambda p, k, v: True, reraise=False, enter=default_ente
     return ret
 
 
-# TODO: recollect()
-# TODO: refilter()
-# TODO: reiter()
-
-
 # GUID iterators: 10x faster and somewhat more compact than uuid.
 
 class GUIDerator:
