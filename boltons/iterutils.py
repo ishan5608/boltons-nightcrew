@@ -238,8 +238,7 @@ def lstrip_iter(iterable, strip_value=None):
         if i != strip_value:
             yield i
             break
-    for i in iterator:
-        yield i
+    yield from iterator
 
 
 def rstrip(iterable, strip_value=None):
