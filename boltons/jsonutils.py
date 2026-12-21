@@ -299,7 +299,6 @@ def _main():
     if verbose:
         print('files checked: %s' % file_count)
         print('objects loaded: %s' % obj_count)
-    return
 
 
 if __name__ == '__main__':
