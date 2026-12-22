@@ -638,7 +638,8 @@ class cachedproperty:
 
 def _check_threshold(threshold):
     """Raise :exc:`ValueError` unless *threshold* is strictly between 0 and 1."""
-    if not (0 < threshold < 1):
+    # Explicit bounds checks; the NaN check keeps NaN rejected as before.
+    if threshold <= 0 or threshold >= 1 or math.isnan(threshold):
         raise ValueError('expected threshold between 0 and 1, not: %r'
                          % threshold)
 
