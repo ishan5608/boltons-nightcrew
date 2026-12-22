@@ -914,6 +914,43 @@ def _ipv4_family(host):
     return socket.AF_INET
 
 
+def _split_authority(au_text):
+    """Split authority text into a (username, password, hostinfo) tuple."""
+    user, pw, hostinfo = None, None, au_text
+    if au_text:
+        userinfo, sep, hostinfo = au_text.rpartition('@')
+        if sep:
+            # TODO: empty userinfo error?
+            user, _, pw = userinfo.partition(':')
+    return user, pw, hostinfo
+
+
+def _parse_port(port_str):
+    """Convert *port_str* to an int, or None if empty."""
+    try:
+        return int(port_str)
+    except ValueError:
+        if port_str:  # empty ports ok according to RFC 3986 6.2.3
+            raise URLParseError('expected integer for port, not %r'
+                                % port_str)
+        return None
+
+
+def _split_hostinfo(hostinfo):
+    """Split hostinfo text into a (host, port) tuple."""
+    if not hostinfo:
+        return None, None
+    host, sep, port_str = hostinfo.partition(':')
+    if not sep:
+        return host, None
+    if host and host[0] == '[' and ']' in port_str:
+        host_right, _, port_str = port_str.partition(']')
+        host = host + ':' + host_right + ']'
+        if port_str and port_str[0] == ':':
+            port_str = port_str[1:]
+    return host, _parse_port(port_str)
+
+
 def parse_url(url_text):
     """\
     Used to parse the text for a single URL into a dictionary, used
@@ -940,33 +977,8 @@ def parse_url(url_text):
     except AttributeError:
         raise URLParseError('could not parse url: %r' % url_text)
 
-    au_text = gs['authority']
-    user, pw, hostinfo = None, None, au_text
-
-    if au_text:
-        userinfo, sep, hostinfo = au_text.rpartition('@')
-        if sep:
-            # TODO: empty userinfo error?
-            user, _, pw = userinfo.partition(':')
-
-    host, port = None, None
-    if hostinfo:
-        host, sep, port_str = hostinfo.partition(':')
-        if sep:
-            if host and host[0] == '[' and ']' in port_str:
-                host_right, _, port_str = port_str.partition(']')
-                host = host + ':' + host_right + ']'
-                if port_str and port_str[0] == ':':
-                    port_str = port_str[1:]
-
-            try:
-                port = int(port_str)
-            except ValueError:
-                if port_str:  # empty ports ok according to RFC 3986 6.2.3
-                    raise URLParseError('expected integer for port, not %r'
-                                        % port_str)
-                port = None
-
+    user, pw, hostinfo = _split_authority(gs['authority'])
+    host, port = _split_hostinfo(hostinfo)
     family, host = parse_host(host)
 
     gs['username'] = user
