@@ -146,15 +146,29 @@ _FIND_ALL_URL_RE = re.compile(r'\b(' + _URL_START_RE
 
 
 def _url_from_match(url_text, default_scheme, schemes):
-    """Return a URL for matched text, or None if it is filtered out."""
-    url = URL(url_text)
-    if not url.scheme:
-        if not default_scheme:
-            return None
-        url = URL(default_scheme + '://' + url_text)
+    """Return a URL for matched text, or None if it is filtered out or
+    cannot be parsed."""
+    try:
+        url = URL(url_text)
+        if not url.scheme:
+            if not default_scheme:
+                return None
+            url = URL(default_scheme + '://' + url_text)
+    except URLParseError:
+        # currently this should only be hit with broken port
+        # strings. the regex above doesn't support ipv6 addresses
+        return None
     if schemes and url.scheme not in schemes:
         return None
     return url
+
+
+def _append_text(tokens, text):
+    """Append text to tokens, merging with a trailing text token."""
+    if tokens and isinstance(tokens[-1], str):
+        tokens[-1] += text
+    else:
+        tokens.append(text)
 
 
 def find_all_links(text, with_text=False, default_scheme='https', schemes=()):
@@ -195,32 +209,20 @@ def find_all_links(text, with_text=False, default_scheme='https', schemes=()):
     ret = []
     _add = ret.append
 
-    def _add_text(t):
-        if ret and isinstance(ret[-1], str):
-            ret[-1] += t
-        else:
-            _add(t)
-
     for match in _FIND_ALL_URL_RE.finditer(text):
         start, end = match.start(1), match.end(1)
         if prev_end < start and with_text:
             _add(text[prev_end:start])
         prev_end = end
-        try:
-            cur_url = _url_from_match(match.group(0), default_scheme, schemes)
-        except URLParseError:
-            # currently this should only be hit with broken port
-            # strings. the regex above doesn't support ipv6 addresses
-            cur_url = None
+        cur_url = _url_from_match(match.group(0), default_scheme, schemes)
         if cur_url is not None:
             _add(cur_url)
         elif with_text:
-            _add_text(text[start:end])
+            _append_text(ret, text[start:end])
 
-    if with_text:
-        tail = text[prev_end:]
-        if tail:
-            _add_text(tail)
+    tail = text[prev_end:]
+    if with_text and tail:
+        _append_text(ret, tail)
 
     return ret
 
