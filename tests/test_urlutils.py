@@ -1,3 +1,5 @@
+import inspect
+
 import pytest
 
 from boltons import urlutils
@@ -110,6 +112,19 @@ def test_query_param_dict_eq_with_dict():
     assert qpd == {'a': '1', 'b': '2'}
     assert qpd != {'a': '999', 'b': '2'}
     assert not (qpd == {'a': '999', 'b': '2'})
+
+
+def test_query_param_dict_update_other_keyword():
+    qpd = QueryParamDict()
+    qpd.update({}, other=1)
+    assert qpd.items(multi=True) == [('other', 1)]
+
+
+@pytest.mark.parametrize('method_name', ['update', 'update_extend'])
+def test_query_param_dict_update_signatures(method_name):
+    # callers can pass E by keyword, and any other name collides with **F
+    sig = inspect.signature(getattr(QueryParamDict, method_name))
+    assert list(sig.parameters) == ['self', 'E', 'F']
 
 
 def test_iri_query():

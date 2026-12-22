@@ -1,3 +1,4 @@
+import inspect
 import string
 import sys
 from abc import abstractmethod, ABCMeta
@@ -535,6 +536,25 @@ def test_cache_update_optional_source(cache_type):
     assert dict(cache) == {'existing': 0, 'a': 1}
     cache.update(cache, a=2)
     assert dict(cache) == {'existing': 0, 'a': 2}
+
+
+@pytest.mark.parametrize('cache_type', [LRI, LRU])
+def test_cache_update_parameter_names(cache_type):
+    cache = cache_type()
+    cache.update({}, other_map=1)
+    assert dict(cache) == {'other_map': 1}
+
+    cache = cache_type()
+    cache.update(E={'a': 1})
+    assert dict(cache) == {'a': 1}
+
+
+@pytest.mark.parametrize('cache_type', [LRI, LRU])
+def test_cache_update_signature(cache_type):
+    # callers can pass E by keyword, and any other name collides with **F
+    sig = inspect.signature(cache_type.update)
+    assert list(sig.parameters) == ['self', 'E', 'F']
+    assert sig.parameters['E'].default == ()
 
 
 class _FalseyCallable:

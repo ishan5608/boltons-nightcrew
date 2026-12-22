@@ -284,11 +284,12 @@ class OrderedMultiDict(dict):
         """
         return cls([(k, default) for k in keys])
 
-    def update(self, other, **F):
+    def update(self, E, **F):
         """Add items from a dictionary or iterable (and/or keyword arguments),
         overwriting values under an existing key. See
         :meth:`dict.update` for more details.
         """
+        other = E  # E is public API (callers can pass E=...): keep its name
         # F is a throwback name to the dict() __doc__
         if other is self:
             return

@@ -298,7 +298,8 @@ class LRI(dict):
                 self[key] = default
                 return default
 
-    def update(self, other_map=(), **F):
+    def update(self, E=(), **F):
+        other_map = E  # E is public API (callers can pass E=...): keep its name
         # other_map and F mirror the E and F names in the dict() __doc__
         with self._lock:
             setitem = self.__setitem__
