@@ -190,6 +190,51 @@ def _new_traced_instance(trace_type, obj):
                     % (obj.__class__, obj))
 
 
+_TRACE_EVENTS = ('get', 'set', 'del', 'call', 'raise', 'return')
+
+
+def _get_event_flags(events):
+    if isinstance(events, str):
+        events = [events]
+    return tuple(not events or ev in events for ev in _TRACE_EVENTS)
+
+
+def _collect_traced_attrs(obj, which_func, special, wrap_method):
+    attrs = {}
+    for attr_name in dir(obj):
+        try:
+            attr_val = getattr(obj, attr_name)
+        except Exception:
+            continue
+
+        if (not callable(attr_val) or attr_name in ('__new__',)
+                or (which_func and not which_func(attr_name, attr_val))):
+            continue
+
+        if attr_name in special:
+            attrs[attr_name] = special[attr_name]
+        else:
+            attrs[attr_name] = wrap_method(attr_name, attr_val)
+    return attrs
+
+
+def _make_traced_type(obj, attrs):
+    cls_name = obj.__class__.__name__
+    if cls_name == cls_name.lower():
+        type_name = 'traced_' + cls_name
+    else:
+        type_name = 'Traced' + cls_name
+
+    if hasattr(obj, '__mro__'):
+        bases = (obj.__class__,)
+    else:
+        # need new-style class for even basic wrapping of callables to
+        # work. getattribute won't work for old-style classes of course.
+        bases = (obj.__class__, object)
+
+    return type(type_name, bases, attrs)
+
+
 def wrap_trace(obj, hook=trace_print_hook,
                which=None, events=None, label=None):
     """Monitor an object for interactions. Whenever code calls a method,
@@ -230,14 +275,8 @@ def wrap_trace(obj, hook=trace_print_hook,
 
     label = label or hex(id(obj))
 
-    if isinstance(events, str):
-        events = [events]
-    do_get = not events or 'get' in events
-    do_set = not events or 'set' in events
-    do_del = not events or 'del' in events
-    do_call = not events or 'call' in events
-    do_raise = not events or 'raise' in events
-    do_return = not events or 'return' in events
+    (do_get, do_set, do_del,
+     do_call, do_raise, do_return) = _get_event_flags(events)
 
     def wrap_method(attr_name, func, _hook=hook, _label=label):
         def wrapped(*a, **kw):
@@ -268,36 +307,8 @@ def wrap_trace(obj, hook=trace_print_hook,
     special = {'__getattribute__': __getattribute__,
                '__setattr__': __setattr__,
                '__delattr__': __delattr__}
-    attrs = {}
-    for attr_name in dir(obj):
-        try:
-            attr_val = getattr(obj, attr_name)
-        except Exception:
-            continue
-
-        if (not callable(attr_val) or attr_name in ('__new__',)
-                or (which_func and not which_func(attr_name, attr_val))):
-            continue
-
-        if attr_name in special:
-            attrs[attr_name] = special[attr_name]
-        else:
-            attrs[attr_name] = wrap_method(attr_name, attr_val)
-
-    cls_name = obj.__class__.__name__
-    if cls_name == cls_name.lower():
-        type_name = 'traced_' + cls_name
-    else:
-        type_name = 'Traced' + cls_name
-
-    if hasattr(obj, '__mro__'):
-        bases = (obj.__class__,)
-    else:
-        # need new-style class for even basic wrapping of callables to
-        # work. getattribute won't work for old-style classes of course.
-        bases = (obj.__class__, object)
-
-    trace_type = type(type_name, bases, attrs)
+    attrs = _collect_traced_attrs(obj, which_func, special, wrap_method)
+    trace_type = _make_traced_type(obj, attrs)
     return _new_traced_instance(trace_type, obj)
 
 
