@@ -662,6 +662,17 @@ def _default_backoff_count(start, stop, factor):
     return count if start else count + 1
 
 
+def _normalize_backoff_jitter(jitter):
+    """Validate and convert a backoff_iter *jitter* value. Falsy values
+    are returned unchanged."""
+    if not jitter:
+        return jitter
+    jitter = float(jitter)
+    if not (-1.0 <= jitter <= 1.0):
+        raise ValueError('expected jitter -1 <= j <= 1, not: %r' % jitter)
+    return jitter
+
+
 def backoff_iter(start, stop, count=None, factor=2.0, jitter=False):
     """Generates a sequence of geometrically-increasing floats, suitable
     for usage with `exponential backoff`_. Starts with *start*,
@@ -725,10 +736,7 @@ def backoff_iter(start, stop, count=None, factor=2.0, jitter=False):
         count = _default_backoff_count(start, stop, factor)
     if count != 'repeat' and count < 0:
         raise ValueError('count must be positive or "repeat", not %r' % count)
-    if jitter:
-        jitter = float(jitter)
-        if not (-1.0 <= jitter <= 1.0):
-            raise ValueError('expected jitter -1 <= j <= 1, not: %r' % jitter)
+    jitter = _normalize_backoff_jitter(jitter)
 
     cur, i = start, 0
     while count == 'repeat' or i < count:
