@@ -636,6 +636,13 @@ class cachedproperty:
         return f'<{cn} func={self.func}>'
 
 
+def _check_threshold(threshold):
+    """Raise :exc:`ValueError` unless *threshold* is strictly between 0 and 1."""
+    if not (0 < threshold < 1):
+        raise ValueError('expected threshold between 0 and 1, not: %r'
+                         % threshold)
+
+
 class ThresholdCounter:
     """A **bounded** dict-like Mapping from keys to counts. The
     ThresholdCounter automatically compacts after every (1 /
@@ -681,9 +688,7 @@ class ThresholdCounter:
     """
     # TODO: hit_count/miss_count?
     def __init__(self, threshold=0.001):
-        if not (0 < threshold < 1):
-            raise ValueError('expected threshold between 0 and 1, not: %r'
-                             % threshold)
+        _check_threshold(threshold)
 
         self.total = 0
         self._count_map = {}
