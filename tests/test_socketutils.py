@@ -7,6 +7,8 @@ from boltons.socketutils import (BufferedSocket,
                                  NetstringSocket,
                                  ConnectionClosed,
                                  NetstringMessageTooLong,
+                                 NetstringInvalidSize,
+                                 NetstringProtocolError,
                                  MessageTooLong,
                                  Timeout)
 
@@ -449,3 +451,94 @@ def test_netstring_read_ns_timeout_covers_payload():
         with pytest.raises(Timeout):
             ns.read_ns(timeout=0.05)
         assert time.time() - start < 2
+
+
+def _bsock_pair(**kwargs):
+    x, y = socket.socketpair()
+    return BufferedSocket(x, **kwargs), y
+
+
+def test_bufferedsocket_config_and_passthroughs():
+    bs, y = _bsock_pair(timeout=None, recvsize=4)
+    assert bs.gettimeout() is None
+    assert bs._recvsize == 4
+    bs.setmaxsize(8)
+    assert bs.maxsize == 8
+    so_type = bs.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE)
+    assert so_type == socket.SOCK_STREAM
+    raw = bs.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE, 4)
+    assert isinstance(raw, bytes)
+    bs.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 8192)
+    with pytest.raises(ValueError):
+        bs.send(b'x', flags=1)
+    bs.close()
+    y.close()
+
+
+def test_bufferedsocket_recv_and_peek_buffering():
+    bs, y = _bsock_pair()
+    with pytest.raises(ValueError):
+        bs.recv(1, flags=1)
+    y.sendall(b'abcdef')
+    assert bs.peek(3) == b'abc'
+    assert bs.peek(2) == b'ab'
+    assert bs.getrecvbuffer() == b'abcdef'
+    assert bs.recv(4) == b'abcd'
+    assert bs.recv(10) == b'ef'
+    y.sendall(b'xyz')
+    assert bs.recv(1) == b'x'
+    assert bs.recv(5) == b'yz'
+    with pytest.raises(Timeout):
+        bs.recv(1, timeout=0.01)
+    with pytest.raises(Timeout):
+        bs.recv_size(1, timeout=0.01)
+    bs.close()
+    y.close()
+
+
+def test_bufferedsocket_recv_close_and_until_errors():
+    bs, y = _bsock_pair()
+    y.sendall(b'123456')
+    with pytest.raises(MessageTooLong):
+        bs.recv_close(maxsize=3)
+    assert bs.getrecvbuffer() == b'123456'
+    y.close()
+    assert bs.recv_close() == b'123456'
+    bs.close()
+
+    bs, y = _bsock_pair()
+    y.sendall(b'ab')
+    y.close()
+    with pytest.raises(ConnectionClosed):
+        bs.recv_until(b'\n')
+    assert bs.getrecvbuffer() == b'ab'
+    bs.close()
+
+
+def test_ns_socket_roundtrip_and_errors():
+    x, y = socket.socketpair()
+    ns = NetstringSocket(x, timeout=1, maxsize=10)
+    assert ns.fileno() == x.fileno()
+    ns.settimeout(0.5)
+    assert ns.timeout == 0.5
+    ns.setmaxsize(5)
+    assert ns._msgsize_maxsize == 2
+    with pytest.raises(NetstringMessageTooLong):
+        ns.write_ns(b'toolong')
+    ns.write_ns(b'hi')
+    assert y.recv(16) == b'2:hi,'
+    y.sendall(b'5:hello,')
+    assert ns.read_ns(maxsize=5) == b'hello'
+    y.sendall(b'3:abc,')
+    assert ns.read_ns() == b'abc'
+    y.sendall(b'9:')
+    with pytest.raises(NetstringMessageTooLong):
+        ns.read_ns()
+    y.sendall(b'x:')
+    with pytest.raises(NetstringInvalidSize):
+        ns.read_ns()
+    y.sendall(b'1:a;')
+    with pytest.raises(NetstringProtocolError):
+        ns.read_ns()
+    x.close()
+    y.close()
