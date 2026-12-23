@@ -324,3 +324,57 @@ def test_barrel_list_del_stepped_slice_matches_list():
                         del ref[start:stop:step]
                         del bl[start:stop:step]
                         assert list(bl) == ref, (size, start, stop, step)
+
+
+def test_barrel_list_item_ops_match_list():
+    import pytest
+
+    values = list(range(12))
+    for bl in _bl_variants(values):
+        ref = list(values)
+        assert repr(bl) == f'BarrelList({ref!r})'
+        assert 5 in bl and 99 not in bl
+        assert bl.count(3) == 1 and bl.count(99) == 0
+        for bad in (len(ref), -len(ref) - 1):
+            for op in (bl.__getitem__, bl.__delitem__, bl.pop,
+                       lambda i: bl.__setitem__(i, 0)):
+                with pytest.raises(IndexError):
+                    op(bad)
+        with pytest.raises(ValueError):
+            del bl[::0]
+        bl[4] = ref[4] = 'four'
+        del bl[-2]
+        del ref[-2]
+        bl[1:3] = ref[1:3] = ['a', 'b', 'c']
+        bl.append('end')
+        ref.append('end')
+        assert list(bl) == ref
+        bl.reverse()
+        ref.reverse()
+        assert list(bl) == ref
+        assert bl.__add__(()) is NotImplemented
+        assert bl.__radd__(()) is NotImplemented
+
+
+def test_barrel_list_legacy_slice_methods():
+    for bl in _bl_variants(list(range(12))):
+        ref = list(bl)
+        assert list(bl.__getslice__(2, 5)) == ref[2:5]
+        bl.__setslice__(2, 5, 'xy')
+        ref[2:5] = 'xy'
+        assert list(bl) == ref
+        assert bl._balance_list(-1) is False
+
+
+def test_barrel_list_pop_drops_empty_tail_lists():
+    bl = BarrelList()
+    bl.lists = [[0, 1], [2], [], []]
+    assert bl.pop() == 2
+    assert bl.lists == [[0, 1]]
+    assert bl.pop() == 1 and bl.pop() == 0
+
+
+def test_splay_list_shift_noop():
+    splay = SplayList(range(5))
+    splay.shift(2, 2)
+    assert splay == list(range(5))
