@@ -780,3 +780,131 @@ def test_frange_xfrange_zero_step():
         frange(10, step=0)
     with pytest.raises(ValueError):
         list(xfrange(10, step=0))
+
+
+@pytest.mark.parametrize('call, exc_type', [
+    (lambda it: list(it.split_iter(1)), TypeError),
+    (lambda it: list(it.chunked_iter(1, 2)), TypeError),
+    (lambda it: list(it.chunked_iter([1], 0)), ValueError),
+    (lambda it: list(it.chunked_iter([1], 2, bogus=1)), ValueError),
+    (lambda it: it.backoff(1, 10, count='repeat'), ValueError),
+    (lambda it: it.backoff(1, 10, count=-1), ValueError),
+    (lambda it: it.bucketize(1), TypeError),
+    (lambda it: it.bucketize([1, 2], key=[1]), ValueError),
+    (lambda it: it.bucketize([1], key=1), TypeError),
+    (lambda it: it.bucketize([1], value_transform=1), TypeError),
+    (lambda it: it.partition(1), TypeError),
+    (lambda it: it.partition([1], 1), TypeError),
+    (lambda it: it.unique(1), TypeError),
+    (lambda it: it.unique([1], key=1), TypeError),
+    (lambda it: it.redundant([1], key=1), TypeError),
+    (lambda it: it.untyped_sorted([1], key=1), TypeError),
+    (lambda it: it.remap([], visit=1), TypeError),
+    (lambda it: it.remap([], enter=1), TypeError),
+    (lambda it: it.remap([], exit=1), TypeError),
+    (lambda it: it.remap([], trace=1), TypeError),
+    (lambda it: it.remap([], bogus=1), TypeError),
+    (lambda it: it.remap([1], enter=lambda p, k, v: None), TypeError),
+    (lambda it: it.remap(1), TypeError),
+    (lambda it: it.GUIDerator(size=10), ValueError),
+])
+def test_invalid_arguments(call, exc_type):
+    from boltons import iterutils
+
+    with pytest.raises(exc_type):
+        call(iterutils)
+
+
+def test_split_iter_maxsplit_and_seps():
+    from boltons.iterutils import split
+
+    assert split([1, 0, 2, 0, 3], 0, maxsplit=-1) == [[1], [2], [3]]
+    assert split([1, 0, 2, 0, 3], 0, maxsplit=0) == [[1, 0, 2, 0, 3]]
+    assert split([1, 0, 2, 9, 3], [0, 9]) == [[1], [2], [3]]
+
+
+def test_chunked_str_and_empty():
+    from boltons.iterutils import chunked
+
+    assert chunked('abcde', 2) == ['ab', 'cd', 'e']
+    assert chunked('abcde', 2, count=1) == ['ab']
+    assert chunked([], 3) == []
+
+
+def test_bucketize_and_partition_str_keys():
+    from boltons.iterutils import bucketize, partition
+
+    Pt = namedtuple('Pt', 'x')
+    pts = [Pt(1), Pt(2), Pt(1)]
+    assert bucketize(pts, key='x') == {1: [pts[0], pts[2]], 2: [pts[1]]}
+    assert bucketize(range(4), key=lambda x: x % 2,
+                     key_filter=lambda k: k) == {1: [1, 3]}
+    assert partition(pts, 'x') == (pts, [])
+
+
+def test_unique_and_redundant_str_keys():
+    from boltons.iterutils import unique, redundant
+
+    Pt = namedtuple('Pt', 'x')
+    pts = [Pt(1), Pt(1), Pt(2), Pt(1)]
+    assert unique(pts, key='x') == [pts[0], pts[2]]
+    assert redundant(pts, key='x') == [pts[1]]
+    assert redundant(pts, key='x', groups=True) == [[pts[0], pts[1], pts[3]]]
+
+
+def test_one_same_flatten():
+    from boltons.iterutils import one, same, flatten
+
+    assert one([0, 3, 0]) == 3
+    assert one([1, 2], default='x') == 'x'
+    assert same([2, 2], ref=2)
+    assert not same([2, 3])
+    assert flatten([1, (2, [3, 'ab']), b'cd']) == [1, 2, 3, 'ab', b'cd']
+
+
+def test_remap_trace_and_visit_results(capsys):
+    def visit(path, key, value):
+        if value == 'drop':
+            return False
+        if value == 'keep':
+            return True
+        if value == 'boom':
+            raise ValueError(value)
+        return key, value
+
+    root = {'a': ['drop', 'keep', 'boom', 1]}
+    res = remap(root, visit=visit, trace=True, reraise_visit=False)
+    assert res == {'a': ['keep', 'boom', 1]}
+    out = capsys.readouterr().out
+    for event in ('enter', 'exit', 'visit', '<drop>'):
+        assert event in out
+
+    assert remap([1], trace='visit', visit=visit) == [1]
+    with pytest.raises(ValueError):
+        remap(['boom'], visit=visit)
+
+
+def test_path_access_error_formatting():
+    from boltons.iterutils import PathAccessError
+
+    with pytest.raises(PathAccessError) as exc_info:
+        get_path({'a': [1]}, ('a', 5))
+    err = exc_info.value
+    assert err.seg == 5 and err.path == ('a', 5)
+    assert repr(err).startswith('PathAccessError(')
+    assert 'could not access 5' in str(err)
+
+    with pytest.raises(PathAccessError) as exc_info:
+        get_path({'a': 1}, 'a.b')
+    assert 'not indexable' in str(exc_info.value.exc)
+    assert get_path({'a': [1, 2]}, 'a.1') == 2
+    assert get_path({'a': [1]}, 'a.x', default='d') == 'd'
+
+
+def test_soft_sorted_and_untyped_sorted():
+    from boltons.iterutils import soft_sorted, untyped_sorted
+
+    assert soft_sorted([3, 1, 2]) == [1, 2, 3]
+    assert soft_sorted([3, 1, 2, 4], first=[4], last=[1]) == [4, 2, 3, 1]
+    assert soft_sorted(['b', 'A', 'c'], key=str.lower, reverse=True) == ['c', 'b', 'A']
+    assert untyped_sorted([2, 'a', 1], key=lambda x: x, reverse=True) == ['a', 2, 1]
