@@ -14,6 +14,10 @@ from boltons import ioutils
 CUR_FILE_PATH = os.path.abspath(__file__)
 
 
+def _raise_err(*args, **kwargs):
+    raise Exception('A sad error has occurred today')
+
+
 class AssertionsMixin:
 
     def assertIsNone(self, item, msg=None):
@@ -63,9 +67,6 @@ class BaseTestMixin:
 
     def test_compare_err(self):
         """Read-heads are reset if a comparison raises an error."""
-        def _monkey_err(*args, **kwargs):
-            raise Exception('A sad error has occurred today')
-
         a = self.spooled_flo.__class__()
         a.write(self.test_str)
         b = self.spooled_flo.__class__()
@@ -74,7 +75,7 @@ class BaseTestMixin:
         a.seek(1)
         b.seek(2)
 
-        b.__next__ = _monkey_err
+        b.__next__ = _raise_err
 
         try:
             a == b
@@ -83,6 +84,29 @@ class BaseTestMixin:
 
         self.assertEqual(a.tell(), 1)
         self.assertEqual(b.tell(), 2)
+
+    def test_compare_seek_err(self):
+        """Errors from seek() during a comparison are propagated."""
+        a = type(self.spooled_flo)()
+        b = type(self.spooled_flo)()
+        a.seek = _raise_err
+        b.seek = _raise_err
+        with self.assertRaises(Exception):
+            a == b
+
+    def test_io_capabilities(self):
+        """Spooled files are seekable, readable and writable."""
+        self.assertTrue(self.spooled_flo.seekable())
+        self.assertTrue(self.spooled_flo.readable())
+        self.assertTrue(self.spooled_flo.writable())
+
+    def test_next_empty_line_before_end(self):
+        """An empty readline() before EOF keeps the buffer position."""
+        self.spooled_flo.write(self.test_str)
+        self.spooled_flo.seek(0)
+        self.spooled_flo.readline = lambda: self.test_str[:0]
+        self.assertFalse(next(self.spooled_flo))
+        self.assertEqual(self.spooled_flo.buffer.tell(), 0)
 
     def test_truncate_noargs_norollover(self):
         """Test truncating with no args with in-memory flo"""
@@ -576,6 +600,18 @@ class TestSpooledStringIO(TestCase, BaseTestMixin, AssertionsMixin):
         self.spooled_flo.seek(0)
         self.assertEqual([x for x in self.spooled_flo], ["a\n", "b"])
 
+    def test_seek_past_end(self):
+        """Seeking far past the end stops traversing at EOF"""
+        self.spooled_flo.write("abc")
+        dest = ioutils.READ_CHUNK_SIZE + 1
+        self.assertEqual(self.spooled_flo.seek(dest), dest)
+        self.assertEqual(self.spooled_flo.read(), "")
+
+    def test_seek_invalid_whence(self):
+        """An unknown whence value raises ValueError"""
+        with self.assertRaises(ValueError):
+            self.spooled_flo.seek(0, 3)
+
     def test_writelines(self):
         """An iterable of lines can be written"""
         lines = ["1", "2", "3"]
@@ -608,6 +644,19 @@ class TestMultiFileReader(TestCase):
         self.assertEqual(r.read(), b'')
         r.seek(0)
         self.assertEqual(r.read(3), b'nar')
+
+    def test_non_file_like_objects(self):
+        self.assertRaises(TypeError, ioutils.MultiFileReader, b'narf')
+
+    def test_seek_unsupported(self):
+        r = ioutils.MultiFileReader(io.BytesIO(b'narf'))
+        self.assertRaises(NotImplementedError, r.seek, 0, os.SEEK_END)
+        self.assertRaises(NotImplementedError, r.seek, 1)
+
+    def test_getvalue_error_is_not_text(self):
+        flo = io.BytesIO(b'narf')
+        flo.getvalue = _raise_err
+        self.assertFalse(ioutils.is_text_fileobj(flo))
 
     def test_no_mixed_bytes_and_text(self):
         self.assertRaises(ValueError, ioutils.MultiFileReader,
