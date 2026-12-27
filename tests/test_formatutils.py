@@ -1,10 +1,14 @@
 import re
 from collections import namedtuple
 
+import pytest
+
 from boltons.formatutils import (get_format_args,
                                  split_format_str,
                                  tokenize_format_str,
                                  infer_positional_format_args,
+                                 construct_format_field_str,
+                                 BaseFormatField,
                                  DeferredValue as DV)
 
 
@@ -55,6 +59,12 @@ def test_tokenize_format_str():
         assert res
 
 
+def test_tokenize_format_str_no_resolve_pos():
+    tokens = tokenize_format_str('{}{x} end', resolve_pos=False)
+    assert [str(t) for t in tokens] == ['{}', '{x}', ' end']
+    assert tokens[0].fname == ''
+
+
 def test_deferredvalue():
     def myfunc():
         myfunc.called += 1
@@ -72,3 +82,46 @@ def test_deferredvalue():
     assert myfunc.called == 2
     assert str(dv) == '123'
     assert myfunc.called == 3
+
+
+def test_construct_format_field_str():
+    assert construct_format_field_str(None, 'd', 'r') == ''
+    assert construct_format_field_str('x', '', None) == '{x}'
+    assert construct_format_field_str('x', '>10', 'r') == '{x!r:>10}'
+
+
+@pytest.mark.parametrize('fstr', ['{a.b}', '{a[0]}', '{}'])
+def test_get_format_args_invalid(fstr):
+    with pytest.raises(ValueError):
+        get_format_args(fstr)
+
+
+def test_base_format_field():
+    plain = BaseFormatField('name')
+    assert repr(plain) == "BaseFormatField('name')"
+    assert str(plain) == '{name}'
+    assert not plain.is_positional
+
+    specced = BaseFormatField('0', '>{width}d')
+    assert repr(specced) == "BaseFormatField('0', '>{width}d')"
+    assert specced.is_positional
+    assert specced.subfields == ['width']
+    assert specced.type_func is int
+
+    converted = BaseFormatField('obj.attr', None, 'r')
+    assert repr(converted) == "BaseFormatField('obj.attr', '', 'r')"
+    assert str(converted) == '{obj.attr!r}'
+    assert converted.base_name == 'obj'
+    assert converted.subpath == ['attr']
+
+
+def test_deferredvalue_conversions():
+    dv = DV(lambda: '42')
+    assert int(dv) == 42
+    assert float(dv) == 42.0
+    assert repr(dv) == "'42'"
+    assert dv.__unicode__() == '42'
+    assert format(dv, '>4') == '  42'
+    # str value with an int presentation type falls back to conversion
+    assert format(dv, 'd') == '42'
+    assert '{0:.1f}'.format(DV(lambda: 3)) == '3.0'
