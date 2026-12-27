@@ -59,6 +59,12 @@ def test_tokenize_format_str():
         assert res
 
 
+def test_tokenize_format_str_no_resolve_pos():
+    tokens = tokenize_format_str('{}{x} end', resolve_pos=False)
+    assert [str(t) for t in tokens] == ['{}', '{x}', ' end']
+    assert tokens[0].fname == ''
+
+
 def test_deferredvalue():
     def myfunc():
         myfunc.called += 1
