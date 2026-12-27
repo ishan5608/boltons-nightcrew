@@ -6,6 +6,7 @@ from abc import abstractmethod, ABCMeta
 import pytest
 
 from boltons.cacheutils import LRU, LRI, cached, cachedmethod, cachedproperty, MinIDMap, ThresholdCounter
+from boltons.cacheutils import make_cache_key, _KWARG_MARK
 
 
 class CountingCallable:
@@ -628,3 +629,67 @@ def test_threshold_counter_non_reciprocal_threshold():
     for _ in range(20):
         tc.add('a')
     assert tc.get('a') == 20
+
+
+@pytest.mark.parametrize('cache_type', [LRI, LRU])
+def test_cache_init_validation(cache_type):
+    with pytest.raises(ValueError):
+        cache_type(max_size=0)
+    with pytest.raises(TypeError):
+        cache_type(on_miss='not callable')
+
+
+def test_lri_print_ll(capsys):
+    cache = LRI(values={'a': 1})
+    cache._print_ll()
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == lines[-1] == '***'
+    assert 'a 1' in lines
+
+
+def test_make_cache_key_typed():
+    key = make_cache_key((3,), {'x': 1.0}, typed=True)
+    assert list(key) == [3, _KWARG_MARK, ('x', 1.0), int, float]
+    assert key != make_cache_key((3.0,), {'x': 1}, typed=True)
+    assert repr(key) == '_HashedKey(%r)' % list(key)
+
+
+def test_cached_function_repr_and_bad_cache():
+    func = cached({}, scoped=False, typed=True)(lambda x: x)
+    assert 'scoped=False, typed=True' in repr(func)
+    with pytest.raises(TypeError):
+        cached(object())(lambda x: x)
+
+
+def test_cachedmethod_dict_cache_and_bad_cache():
+    shared = {}
+
+    class Doubler:
+        @cachedmethod(shared)
+        def double(self, x):
+            return x * 2
+
+    assert Doubler().double(2) == 4
+    assert len(shared) == 1
+    with pytest.raises(TypeError):
+        cachedmethod(object())(lambda self: None)
+
+
+def test_threshold_counter_validation_and_most_common():
+    with pytest.raises(ValueError):
+        ThresholdCounter(1)
+    tc = ThresholdCounter()
+    for key in 'aaabbc':
+        tc.add(key)
+    assert tc.most_common(2) == [('a', 3), ('b', 2)]
+
+
+def test_min_id_map_contains():
+    class Obj:
+        pass
+
+    obj, other = Obj(), Obj()
+    midmap = MinIDMap()
+    midmap.get(obj)
+    assert obj in midmap
+    assert other not in midmap
