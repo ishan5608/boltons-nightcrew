@@ -1,5 +1,9 @@
+import errno
+import importlib.util
 import os.path
 import pathlib
+import sys
+import types
 
 import pytest
 
@@ -345,6 +349,88 @@ def test_copy_tree_nested_and_copystat_errors(tmp_path, monkeypatch):
     errors = exc_info.value.args[0]
     assert any(e[0] == str(src / 'sub' / 'link') for e in errors)
     assert any('copystat' in e[2] for e in errors)
+
+
+def _load_fileutils_copy(name):
+    # execute a private copy of fileutils so platform branches can be
+    # exercised without disturbing the already-imported module
+    spec = importlib.util.spec_from_file_location(name, fileutils.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_platform_flags_without_fcntl(monkeypatch):
+    monkeypatch.setattr(os, 'O_NOINHERIT', 0x1000000, raising=False)
+    monkeypatch.setattr(os, 'O_BINARY', 0x2000000, raising=False)
+    monkeypatch.setitem(sys.modules, 'fcntl', None)
+    fu = _load_fileutils_copy('_fileutils_nofcntl')
+    assert fu._TEXT_OPENFLAGS & 0x1000000
+    assert fu._BIN_OPENFLAGS & 0x2000000
+    assert not fu._TEXT_OPENFLAGS & 0x2000000
+    assert fu.set_cloexec(0) is None
+
+
+class _FakeReplaceFile:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.result
+
+
+def _load_nt_fileutils(monkeypatch, replace_result):
+    import ctypes
+    replace_file = _FakeReplaceFile(replace_result)
+    wintypes = types.ModuleType('ctypes.wintypes')
+    wintypes.DWORD = ctypes.c_ulong
+    wintypes.LPVOID = ctypes.c_void_p
+    monkeypatch.setitem(sys.modules, 'ctypes.wintypes', wintypes)
+    monkeypatch.setattr(ctypes, 'wintypes', wintypes, raising=False)
+    monkeypatch.setattr(ctypes, 'windll',
+                        types.SimpleNamespace(kernel32=types.SimpleNamespace(
+                            ReplaceFile=replace_file)), raising=False)
+    monkeypatch.setattr(os, 'name', 'nt')
+    fu = _load_fileutils_copy('_fileutils_nt')
+    monkeypatch.setattr(os, 'name', 'posix')
+    return fu, replace_file
+
+
+def _fail_rename(err):
+    def _rename(src, dst):
+        raise OSError(err, os.strerror(err))
+    return _rename
+
+
+def test_nt_replace_and_atomic_rename(tmp_path, monkeypatch):
+    fu, replace_file = _load_nt_fileutils(monkeypatch, replace_result=1)
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    src.write_text('one')
+    fu.atomic_rename(str(src), str(dst))
+    assert dst.read_text() == 'one' and not src.exists()
+
+    src.write_text('two')
+    fu.atomic_rename(str(src), str(dst), overwrite=True)
+    assert dst.read_text() == 'two' and not replace_file.calls
+
+    monkeypatch.setattr(os, 'rename', _fail_rename(errno.EEXIST))
+    fu.replace(b'src', b'dst')
+    assert len(replace_file.calls) == 1
+
+
+def test_nt_replace_failures(monkeypatch):
+    fu, replace_file = _load_nt_fileutils(monkeypatch, replace_result=0)
+    monkeypatch.setattr(os, 'rename', _fail_rename(errno.EEXIST))
+    with pytest.raises(OSError, match='failed to replace'):
+        fu.replace('src', 'dst')
+
+    monkeypatch.setattr(os, 'rename', _fail_rename(errno.EACCES))
+    with pytest.raises(OSError) as exc_info:
+        fu.replace('src', 'dst')
+    assert exc_info.value.errno == errno.EACCES
+    assert len(replace_file.calls) == 1
 
 
 def test_dummyfile():
