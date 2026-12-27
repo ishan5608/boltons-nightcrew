@@ -908,3 +908,31 @@ def test_soft_sorted_and_untyped_sorted():
     assert soft_sorted([3, 1, 2, 4], first=[4], last=[1]) == [4, 2, 3, 1]
     assert soft_sorted(['b', 'A', 'c'], key=str.lower, reverse=True) == ['c', 'b', 'A']
     assert untyped_sorted([2, 'a', 1], key=lambda x: x, reverse=True) == ['a', 2, 1]
+
+
+def test_small_helper_branches():
+    from boltons.iterutils import (is_collection, chunked, frange, unique,
+                                   default_visit)
+    assert is_collection([1]) and not is_collection('abc')
+    assert split([1, 2, 3], sep=lambda x: x == 2) == [[1], [3]]
+    assert split([None, 1, None, None, 2]) == [[1], [2]]
+    assert chunked([1, 2, 3], 2, fill=0) == [[1, 2], [3, 0]]
+    assert frange(0) == []
+    assert unique([1, 2, 1]) == [1, 2]
+    assert unique(['a', 'bb', 'c'], key=len) == ['a', 'bb']
+    assert default_visit((), 'k', 'v') == ('k', 'v')
+
+
+def test_default_exit_unexpected_type():
+    with pytest.raises(RuntimeError):
+        default_exit((), 'k', object(), object(), [])
+
+
+@pytest.mark.parametrize('cls_name', ['GUIDerator', 'SequentialGUIDerator'])
+def test_guiderator_reseeds_after_fork(cls_name):
+    from boltons import iterutils
+    guid_iter = getattr(iterutils, cls_name)()
+    assert iter(guid_iter) is guid_iter
+    guid_iter.pid = -1
+    assert len(next(guid_iter)) >= 24
+    assert guid_iter.pid == os.getpid()
