@@ -1,8 +1,13 @@
+import builtins
 import getpass
+import importlib.util
 import json
 import os
+import random
+import runpy
 import socket
 import sys
+import types
 
 import pytest
 
@@ -114,3 +119,59 @@ def test_escape_shell_args_default_style(monkeypatch):
 def test_escape_shell_args_bad_style():
     with pytest.raises(ValueError):
         ecoutils._escape_shell_args(['a'], style='bogus')
+
+
+def _load_fresh_ecoutils(monkeypatch, blocked=()):
+    """Execute ecoutils into a new module object, failing the imports
+    named in *blocked*, without touching the cached boltons.ecoutils."""
+    real_import = builtins.__import__
+
+    def blocking_import(name, *args, **kwargs):
+        if name in blocked:
+            raise ImportError('blocked: ' + name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', blocking_import)
+    spec = importlib.util.spec_from_file_location('_fresh_ecoutils',
+                                                  ecoutils.__file__)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(builtins, '__import__', real_import)
+    return mod
+
+
+def test_fallbacks_when_optional_modules_missing(monkeypatch):
+    def broken_system_random():
+        raise NotImplementedError('no urandom')
+
+    monkeypatch.setattr(random, 'SystemRandom', broken_system_random)
+    monkeypatch.delattr(socket, 'has_ipv6')
+    blocked = ('readline', 'sqlite3', 'ssl', 'tkinter', 'zlib',
+               'xml.parsers', 'multiprocessing', 'threading', 'resource')
+
+    mod = _load_fresh_ecoutils(monkeypatch, blocked)
+
+    assert mod.HAVE_URANDOM is False
+    assert mod.getrandbits is random.getrandbits
+    assert mod.CPU_COUNT == 0
+    assert (mod.RLIMIT_FDS_SOFT, mod.RLIMIT_FDS_HARD) == (0, 0)
+    features = mod.get_python_info()['features']
+    assert features == dict(features, openssl='', expat='', sqlite='',
+                            tkinter='', zlib='', readline=False,
+                            ipv6=False, threading=False, urandom=False)
+    assert mod.get_profile()['cpu_count'] == 0
+
+
+def test_openssl_version_fallback(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'ssl', types.ModuleType('ssl'))
+
+    mod = _load_fresh_ecoutils(monkeypatch)
+
+    assert mod.OPENSSL_VERSION == 'OpenSSL >0.8.0'
+
+
+def test_run_as_script(capsys):
+    runpy.run_path(ecoutils.__file__, run_name='__main__')
+
+    out = capsys.readouterr().out
+    assert json.loads(out)['_eco_version'] == ecoutils.ECO_VERSION
