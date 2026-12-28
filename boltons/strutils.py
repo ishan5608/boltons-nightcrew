@@ -685,10 +685,8 @@ def iter_splitlines(text):
     []
     """
     prev_end, len_text = 0, len(text)
-    # start, end = None, None
     for match in _line_ending_re.finditer(text):
         start, end = match.start(1), match.end(1)
-        # print(start, end)
         if prev_end <= start:
             yield text[prev_end:start]
         if end == len_text:
